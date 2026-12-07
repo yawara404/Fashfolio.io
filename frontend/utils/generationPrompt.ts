@@ -1,72 +1,39 @@
+import type { Category } from "~/types/wardrobe";
 import { translateJaToEnPrompt } from "./jaEnPrompt";
 
 /**
- * Helpers for the on-device clothing generator.
- *
- * SD-Turbo has a 77-token CLIP window and does not accept a negative prompt,
- * so the "no people" instruction is kept as a short, fixed suffix that is
- * always included in the prompt. Keeping it near the start of the suffix
- * (rather than after a long free-form description) makes it survive the
- * token limit.
+ * Default wardrobe art direction. Every on-device generation uses these
+ * tokens so new garments look like they belong in the same SVG wardrobe:
+ * flat 2D shapes, cel shading, clean outlines and flat colors.
+ * The worker reserves this in the CLIP tail with the composition and
+ * human-free anchors, so a long description cannot change the world view.
  */
-export const HUMAN_FREE_GUARD =
-  "clothing only, no humans, no person, no face, no hands, no body, plain white background, no scenery, flat lay";
-
-export interface ArtStylePreset {
-  id: string;
-  name: string;
-  hint: string;
-  tokens: string;
-}
+export const STYLE_ANCHOR =
+  "clothing only, empty clothes, flat 2d clothing item, cel shading, clean outline, flat colors";
 
 /**
- * Drawing styles that keep generated garments close to the existing SVG
- * wardrobe presets. "auto" reads the coordinate name for a style keyword and
- * otherwise falls back to the simple default look.
+ * SD-Turbo has a 77-token CLIP window and does not accept a negative prompt,
+ * so the "no people" instruction is kept as a short, fixed suffix that is
+ * always included in the prompt. "flat lay" is deliberately omitted because
+ * it pulls the model toward realistic product photos.
  */
-export const ART_STYLE_PRESETS: ArtStylePreset[] = [
-  {
-    id: "simple",
-    name: "シンプル絵柄",
-    hint: "線と面を絞った、すっきりした既定スタイル",
-    tokens:
-      "simple illustration, clean lineart, flat colors, minimal shading",
-  },
-  {
-    id: "preset",
-    name: "プリセット絵柄",
-    hint: "衣装棚の図案に近い、くっきりセル画",
-    tokens:
-      "flat clothing asset, soft cel shading, crisp clean outline, flat pastel colors",
-  },
-  {
-    id: "watercolor",
-    name: "やわらか水彩",
-    hint: "淡いにじみと手描きの質感",
-    tokens:
-      "soft watercolor illustration, gentle color washes, hand-painted paper texture",
-  },
-  {
-    id: "anime",
-    name: "アニメ塗り",
-    hint: "鮮やかな色と強い線",
-    tokens: "anime cel shading, bold lineart, vivid flat colors",
-  },
-  {
-    id: "retro",
-    name: "レトロ少女漫画",
-    hint: "繊細な線とスクリーントーン",
-    tokens: "retro shoujo manga illustration, screentone shading, delicate ink lines",
-  },
-  {
-    id: "flat",
-    name: "フラットデザイン",
-    hint: "図形でまとめるミニマルな絵柄",
-    tokens: "modern flat illustration, geometric shapes, minimal shading",
-  },
-];
+export const HUMAN_FREE_GUARD =
+  "no humans, no person, no body, no mannequin, plain white background";
 
-export const DEFAULT_ART_STYLE = "simple";
+/**
+ * Fixed composition anchors. They are reserved by the worker before the
+ * free-form description is tokenised, so every generation keeps a single
+ * garment displayed like a fashion-encyclopedia plate: front-facing, fully
+ * visible, centred and laid out flat without a body.
+ */
+export const QUALITY_ANCHOR =
+  "single garment, front view, full garment visible, centered, flat layout";
+
+/**
+ * Free-form descriptions are capped so the art style, palette and composition
+ * anchors still fit inside CLIP's 77-token window for typical Japanese input.
+ */
+export const MAX_DESCRIPTION_CHARS = 120;
 
 export interface PromptSuggestion {
   label: string;
@@ -86,32 +53,28 @@ export const PROMPT_SUGGESTIONS: PromptSuggestionGroup[] = [
   {
     id: "art",
     label: "絵柄",
-    hint: "シンプルがおすすめ",
+    hint: "衣装棚と同じ絵柄に固定",
     items: [
       {
         label: "シンプル",
-        token: "simple illustration, clean lineart, flat colors, minimal shading",
+        token: STYLE_ANCHOR,
         recommended: true,
       },
       {
-        label: "線画",
-        token: "clean monochrome lineart, white background",
+        label: "くっきり線",
+        token: "crisp clean outline, thick clean lineart",
       },
       {
-        label: "水彩",
-        token: "soft watercolor illustration, gentle color washes",
+        label: "やわらかセル",
+        token: "soft cel shading, flat colors",
       },
       {
-        label: "アニメ塗り",
-        token: "anime cel shading, bold lineart, vivid flat colors",
+        label: "パステル",
+        token: "pastel colors, flat colors",
       },
       {
-        label: "レトロ",
-        token: "retro shoujo manga, screentone shading, delicate ink lines",
-      },
-      {
-        label: "フラット",
-        token: "modern flat illustration, geometric shapes, minimal shading",
+        label: "ゲーム素材",
+        token: "2d game asset, dress-up game item icon",
       },
     ],
   },
@@ -224,14 +187,6 @@ const NAME_KEYWORD_TOKENS: Array<[RegExp, string]> = [
   [/ニット|knit|編み/i, "knit texture"],
 ];
 
-const ART_STYLE_BY_NAME: Array<[RegExp, string]> = [
-  [/水彩|watercolor|にじみ/i, "watercolor"],
-  [/レトロ|retro|昭和|少女漫画|shoujo/i, "retro"],
-  [/アニメ|anime|セル画|cel/i, "anime"],
-  [/シンプル|simple|線画|lineart/i, "simple"],
-  [/フラット|flat|ミニマル|minimal/i, "flat"],
-];
-
 /** Read Japanese or English mood words from a coordinate name. */
 export function derivePresetTokens(name: string, limit = 6): string {
   const tokens: string[] = [];
@@ -240,27 +195,6 @@ export function derivePresetTokens(name: string, limit = 6): string {
     if (tokens.length >= limit) break;
   }
   return tokens.join(", ");
-}
-
-export function resolveArtStyleId(selected: string, name = ""): string {
-  if (selected !== "auto") return selected;
-  for (const [pattern, id] of ART_STYLE_BY_NAME) {
-    if (pattern.test(name)) return id;
-  }
-  return DEFAULT_ART_STYLE;
-}
-
-export function artStyleTokens(selected: string, name = ""): string {
-  const id = resolveArtStyleId(selected, name);
-  return (
-    ART_STYLE_PRESETS.find((preset) => preset.id === id)?.tokens ||
-    ART_STYLE_PRESETS.find((preset) => preset.id === DEFAULT_ART_STYLE)!.tokens
-  );
-}
-
-export function artStyleHint(selected: string, name = ""): string {
-  const id = resolveArtStyleId(selected, name);
-  return ART_STYLE_PRESETS.find((preset) => preset.id === id)?.hint || "";
 }
 
 /** Translate a Japanese coordinate name/notes into English prompt tags. */
@@ -306,29 +240,120 @@ export function limitPromptTokens(value: string, maxChars: number): string {
   return kept.length ? kept.join(", ") : trimmed.slice(0, maxChars).trim();
 }
 
+const CATEGORY_COMPOSITION_HINTS: Partial<Record<Category, string>> = {
+  tops: "symmetrical sleeves, no mannequin",
+  outer: "symmetrical sleeves, no mannequin",
+  inner: "no mannequin",
+  bottoms: "no legs, no mannequin",
+  shoes: "matching pair of shoes, side by side, no feet, no legs",
+  socks: "matching pair of socks, side by side, no feet, no legs",
+  head: "isolated fashion accessory, no head",
+  bag: "isolated handbag, full strap visible",
+  jewelry: "isolated jewelry piece, no neck, no skin",
+};
+
+const HAS_JAPANESE_RE = /[\u3040-\u30ff\u3400-\u9fff\uff66-\uff9f]/;
+
+const HUMAN_NOUNS = "humans?|persons?|people|bodies|body|characters?|mannequins?|models?";
+
 /**
- * Build the clothing prompt. The description stays first so it is preserved
- * by CLIP, and the human-free guard follows it before the style tuning.
+ * Remove words that make CLIP draw a character instead of a garment. The
+ * Japanese dictionary still translates コーデ as "coordinate" for the normal
+ * prompt panel, but the on-device clothing generator must only see clothing
+ * terms. Negations alone are not reliable in SD-Turbo.
+ */
+export function garmentOnlyText(value?: string): string {
+  if (!value) return "";
+  return value
+    .replace(new RegExp(`\\b(no|without)\\s+(?:${HUMAN_NOUNS})\\b`, "gi"), "")
+    .replace(/\b(coordinates?|outfits?)\b/gi, "clothing")
+    .replace(new RegExp(`\\b(?:${HUMAN_NOUNS})\\b`, "gi"), "")
+    .replace(/\s*,\s*,+/g, ", ")
+    .replace(/^[\s,]+|[,\s]+$/g, "")
+    .trim();
+}
+
+/** Convert any Japanese segments inside free-form input while keeping pure English intact. */
+function normalizeDescriptionSegments(raw: string): string {
+  if (!HAS_JAPANESE_RE.test(raw)) return raw;
+  return raw
+    .split(",")
+    .map((segment) => {
+      const trimmed = segment.trim();
+      if (!trimmed) return "";
+      return HAS_JAPANESE_RE.test(trimmed) ? translateCoordinatePrompt(trimmed) : trimmed;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Build the clothing prompt. The fixed world-view style comes first so CLIP
+ * preserves it, followed by the garment text. The worker re-appends
+ * `STYLE_ANCHOR`, the composition anchor and the human-free guard, so a long
+ * description cannot drop the wardrobe art direction.
  */
 export function composeClothingPrompt(options: {
   description: string;
   name?: string;
   paletteColor?: string;
-  artStyle?: string;
+  category?: Category;
 }): string {
-  const description = options.description.trim();
-  const subject = [options.name || "", description].join(" ");
-  const preset = derivePresetTokens(subject);
-  const translated = translateCoordinatePrompt(subject);
+  const normalizedDescription = garmentOnlyText(
+    normalizeDescriptionSegments(options.description.trim()),
+  );
+  const description = limitPromptTokens(normalizedDescription, MAX_DESCRIPTION_CHARS);
+  const subject = [options.name || "", options.description.trim()].join(" ");
+  const preset = garmentOnlyText(derivePresetTokens(subject));
+  const translated = garmentOnlyText(
+    options.name?.trim() ? translateCoordinatePrompt(options.name) : "",
+  );
+  const categoryHint = garmentOnlyText(
+    options.category ? CATEGORY_COMPOSITION_HINTS[options.category] : undefined,
+  );
   return uniqueTokens([
+    STYLE_ANCHOR,
     description,
     translated,
     preset,
-    artStyleTokens(options.artStyle || "auto", subject),
-    "single garment, front view",
+    categoryHint,
     options.paletteColor,
+    QUALITY_ANCHOR,
     HUMAN_FREE_GUARD,
   ]).join(", ");
+}
+
+/**
+ * Pack a clothing prompt into CLIP's 77-token window (`[49406, ..., 49407, 0...]`)
+ * using raw content token IDs (without embedded BOS/EOS markers) while reserving
+ * room at the end for `STYLE_ANCHOR`, `QUALITY_ANCHOR` and `HUMAN_FREE_GUARD`.
+ */
+export function buildClothingTokenIds(
+  encodeRaw: (text: string) => number[],
+  prompt: string,
+): Int32Array {
+  const ids = new Int32Array(77);
+  const clean = prompt
+    .split(HUMAN_FREE_GUARD).join(", ")
+    .split(STYLE_ANCHOR).join(", ")
+    .split(QUALITY_ANCHOR).join(", ")
+    .replace(/,(\s*,)+/g, ",")
+    .replace(/^,\s*|,\s*$/g, "")
+    .trim();
+  const tailText = clean
+    ? `, ${STYLE_ANCHOR}, ${QUALITY_ANCHOR}, ${HUMAN_FREE_GUARD}`
+    : `${STYLE_ANCHOR}, ${QUALITY_ANCHOR}, ${HUMAN_FREE_GUARD}`;
+  const suffix = encodeRaw(tailText).slice(0, 75);
+  const budget = Math.max(0, 75 - suffix.length);
+  const content = clean ? encodeRaw(clean).slice(0, budget) : [];
+  let offset = 0;
+  ids[offset++] = 49406;
+  ids.set(content, offset);
+  offset += content.length;
+  ids.set(suffix, offset);
+  offset += suffix.length;
+  ids[offset] = 49407;
+  return ids;
 }
 
 /** Append a suggestion chip without creating duplicates. */

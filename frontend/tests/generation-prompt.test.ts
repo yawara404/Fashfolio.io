@@ -3,30 +3,45 @@ import { mount } from "@vue/test-utils";
 import PromptSuggestionGuide from "../components/PromptSuggestionGuide.vue";
 import {
   HUMAN_FREE_GUARD,
+  MAX_DESCRIPTION_CHARS,
+  QUALITY_ANCHOR,
+  STYLE_ANCHOR,
   appendPromptToken,
-  artStyleTokens,
+  buildClothingTokenIds,
   composeClothingPrompt,
   derivePresetTokens,
+  garmentOnlyText,
   limitPromptTokens,
-  resolveArtStyleId,
   translateCoordinatePrompt,
 } from "../utils/generationPrompt";
 import { translateJaToEnPrompt } from "../utils/jaEnPrompt";
 
 describe("clothing generation prompt", () => {
-  it("keeps the free-form description first and always guards against people and backgrounds", () => {
+  it("keeps the default wardrobe style and always guards against people and backgrounds", () => {
     const prompt = composeClothingPrompt({
       description: "pastel spring cafe, ribbon-tie blouse, soft cotton",
       name: "春のカフェ",
       paletteColor: "dusty pink",
-      artStyle: "preset",
     });
-    expect(prompt.startsWith("pastel spring cafe, ribbon-tie blouse, soft cotton")).toBe(true);
+    expect(prompt.startsWith(STYLE_ANCHOR)).toBe(true);
+    expect(prompt).toContain("pastel spring cafe, ribbon-tie blouse, soft cotton");
     expect(prompt).toContain("no humans");
     expect(prompt).toContain("no person");
     expect(prompt).toContain("plain white background");
-    expect(prompt).toContain("no scenery");
+    expect(prompt).toContain("flat layout");
     expect(prompt).toContain("single garment");
+    expect(prompt).toContain(QUALITY_ANCHOR);
+    expect(prompt).toContain("dusty pink");
+    expect(prompt.endsWith(HUMAN_FREE_GUARD)).toBe(true);
+  });
+
+  it("caps free-form descriptions while keeping the fixed quality anchors", () => {
+    const long = Array.from({ length: 60 }, (_, i) => `detail${i}`).join(", ");
+    const prompt = composeClothingPrompt({ description: long });
+    expect(prompt.length).toBeGreaterThan(MAX_DESCRIPTION_CHARS);
+    expect(prompt).not.toContain("detail59");
+    expect(prompt.startsWith(STYLE_ANCHOR)).toBe(true);
+    expect(prompt).toContain(QUALITY_ANCHOR);
     expect(prompt.endsWith(HUMAN_FREE_GUARD)).toBe(true);
   });
 
@@ -68,34 +83,59 @@ describe("clothing generation prompt", () => {
     expect(unknown.untranslated.join("")).toContain("謎素材");
   });
 
-  it("includes coordinate-derived tags in the composed prompt", () => {
+  it("includes coordinate-derived tags in the composed prompt without character cues", () => {
     const prompt = composeClothingPrompt({
       description: "ribbon-tie blouse",
       name: "春のカフェのガーリーコーデ",
-      artStyle: "simple",
     });
     expect(prompt).toContain("spring");
     expect(prompt).toContain("cafe");
     expect(prompt).toContain("girly");
+    expect(prompt).not.toContain("coordinate");
+    expect(prompt).not.toContain("outfit");
+    expect(prompt).toContain("clothing");
     expect(prompt.endsWith(HUMAN_FREE_GUARD)).toBe(true);
   });
 
-  it("picks a preset-like art style automatically from the coordinate name", () => {
-    expect(resolveArtStyleId("auto", "水彩のワンピース")).toBe("watercolor");
-    expect(resolveArtStyleId("auto", "レトロ少女漫画コーデ")).toBe("retro");
-    expect(resolveArtStyleId("auto", "春のカフェ")).toBe("simple");
-    expect(resolveArtStyleId("auto", "シンプルなワンピース")).toBe("simple");
+  it("removes outfit and character words before they reach CLIP", () => {
     expect(
-      resolveArtStyleId(
-        "auto",
-        "simple illustration, clean lineart, flat colors, minimal shading",
-      ),
-    ).toBe("simple");
-    expect(
-      resolveArtStyleId("auto", "modern flat illustration, geometric shapes"),
-    ).toBe("flat");
-    expect(artStyleTokens("watercolor")).toContain("watercolor");
-    expect(artStyleTokens("auto", "春のカフェ")).toContain("simple illustration");
+      garmentOnlyText("girly coordinate, outfit, person, body, mannequin, model"),
+    ).toBe("girly clothing, clothing");
+    expect(garmentOnlyText("symmetrical sleeves, no mannequin")).toBe(
+      "symmetrical sleeves",
+    );
+    const prompt = composeClothingPrompt({
+      description: "coordinate, person, body, hoodie, cotton",
+      name: "ガーリーコーデ",
+    });
+    const positive = prompt.replace(HUMAN_FREE_GUARD, "");
+    expect(positive).not.toContain("coordinate");
+    expect(positive).not.toContain("person");
+    expect(positive).not.toContain("body");
+    expect(positive).toContain("clothing");
+    expect(positive).toContain("hoodie");
+    expect(prompt).toContain("clothing only");
+    expect(prompt).toContain("empty clothes");
+  });
+
+  it("uses the default wardrobe illustration style for every prompt", () => {
+    const prompt = composeClothingPrompt({
+      description: "pastel ribbon blouse",
+      name: "水彩のワンピース",
+    });
+    expect(prompt.startsWith(STYLE_ANCHOR)).toBe(true);
+    expect(prompt).toContain("empty clothes");
+    expect(prompt).toContain("flat 2d clothing item");
+    expect(prompt).toContain("cel shading");
+    expect(prompt).toContain("clean outline");
+    expect(prompt).toContain("flat colors");
+    expect(prompt).not.toContain("watercolor");
+    expect(prompt).not.toContain("photorealistic");
+    expect(prompt).not.toMatch(/\bflat lay\b/);
+    expect(prompt).not.toContain("chibi");
+    const positive = prompt.replace(HUMAN_FREE_GUARD, "");
+    expect(positive).not.toContain("person");
+    expect(positive).not.toContain("body");
   });
 
   it("appends suggestion tokens without duplicates", () => {
@@ -123,5 +163,51 @@ describe("clothing generation prompt", () => {
     await ribbon!.trigger("click");
     expect(wrapper.emitted("pick")?.[0]).toEqual(["ribbon tie"]);
     wrapper.unmount();
+  });
+
+  it("translates Japanese segments inside description and adds category framing", () => {
+    const shoesPrompt = composeClothingPrompt({
+      description: "いちご, リボン, A-line silhouette",
+      name: "春のガーリーコーデ",
+      category: "shoes",
+    });
+    expect(shoesPrompt).toContain("A-line silhouette");
+    expect(shoesPrompt).toContain("ribbon");
+    expect(shoesPrompt).not.toMatch(/[\u3040-\u30ff\u3400-\u9fff]/);
+    expect(shoesPrompt).toContain("matching pair of shoes");
+    expect(shoesPrompt.endsWith(HUMAN_FREE_GUARD)).toBe(true);
+  });
+
+  it("packs CLIP token IDs with exactly one BOS and one EOS while preserving anchors", () => {
+    const vocab = new Map<string, number>();
+    let nextId = 100;
+    const encodeRaw = (text: string) =>
+      text
+        .split(/(\s+|,)/)
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .map((word) => {
+          if (!vocab.has(word)) vocab.set(word, nextId++);
+          return vocab.get(word)!;
+        });
+
+    const longPrompt = composeClothingPrompt({
+      description: Array.from({ length: 40 }, (_, i) => `frill${i}`).join(", "),
+    });
+    const ids = buildClothingTokenIds(encodeRaw, longPrompt);
+    expect(ids).toHaveLength(77);
+    expect(ids[0]).toBe(49406);
+    expect([...ids].filter((id) => id === 49406)).toHaveLength(1);
+    expect([...ids].filter((id) => id === 49407)).toHaveLength(1);
+
+    const styleIds = encodeRaw(STYLE_ANCHOR);
+    const anchorIds = encodeRaw(QUALITY_ANCHOR);
+    const guardIds = encodeRaw(HUMAN_FREE_GUARD);
+    const eosIndex = ids.indexOf(49407);
+    expect(eosIndex).toBeGreaterThan(styleIds.length + anchorIds.length + guardIds.length);
+    expect([...ids]).toEqual(expect.arrayContaining(styleIds));
+    expect([...ids]).toEqual(expect.arrayContaining(anchorIds));
+    const tailSlice = [...ids.slice(eosIndex - guardIds.length, eosIndex)];
+    expect(tailSlice).toEqual(guardIds);
   });
 });

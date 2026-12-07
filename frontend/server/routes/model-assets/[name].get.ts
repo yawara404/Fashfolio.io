@@ -1,6 +1,6 @@
 import { createError, defineEventHandler, getRouterParam, getHeader, setHeader, setResponseStatus, sendStream } from "h3";
 import { Readable } from "node:stream";
-import { DIFFUSION_MODELS, DIFFUSION_REVISION, diffusionModelFile, mirrorModelToR2, createReadStream } from "../../utils/diffusionModels";
+import { DIFFUSION_MODELS, DIFFUSION_REVISION, cachedModelPath, diffusionModelFile, mirrorModelToR2, createReadStream } from "../../utils/diffusionModels";
 import { modelRange } from "../../utils/modelRange";
 
 export default defineEventHandler(async event=>{
@@ -13,8 +13,21 @@ export default defineEventHandler(async event=>{
   setHeader(event,"Accept-Ranges","bytes");
   setHeader(event,"Cache-Control","public, max-age=31536000, immutable");
   if (getHeader(event,"if-none-match") === etag) {setResponseStatus(event,304);return null;}
-  const range=modelRange(getHeader(event,"range"),DIFFUSION_MODELS[key].size);
-  if(range === "invalid") {setHeader(event,"Content-Range",`bytes */${DIFFUSION_MODELS[key].size}`);throw createError({statusCode:416,statusMessage:"Invalid model range"});}
+  const requestedRange = modelRange(getHeader(event, "range"), DIFFUSION_MODELS[key].size);
+  if(requestedRange === "invalid") {setHeader(event,"Content-Range",`bytes */${DIFFUSION_MODELS[key].size}`);throw createError({statusCode:416,statusMessage:"Invalid model range"});}
+  const range = requestedRange;
+  function sendFile(path: string) {
+    setHeader(event, "Content-Type", "application/octet-stream");
+    setHeader(event, "Content-Length", range ? range.end - range.start + 1 : DIFFUSION_MODELS[key].size);
+    if (range) {
+      setResponseStatus(event, 206);
+      setHeader(event, "Content-Range", `bytes ${range.start}-${range.end}/${DIFFUSION_MODELS[key].size}`);
+    }
+    return sendStream(event, createReadStream(path, range || undefined));
+  }
+
+  const cached = await cachedModelPath(key);
+  if (cached) return sendFile(cached);
   // Read immutable model objects from private R2 through a server-side signed URL.
   // No bucket credentials, signed links or CORS setup are needed in the browser.
   const config=useRuntimeConfig(event);
@@ -37,9 +50,6 @@ export default defineEventHandler(async event=>{
   try {
     const path=await diffusionModelFile(key);
     if (remoteStatus === 404) void mirrorModelToR2(config.apiBase, key);
-    setHeader(event,"Content-Type","application/octet-stream");
-    setHeader(event,"Content-Length",range?range.end-range.start+1:DIFFUSION_MODELS[key].size);
-    if(range) {setResponseStatus(event,206);setHeader(event,"Content-Range",`bytes ${range.start}-${range.end}/${DIFFUSION_MODELS[key].size}`);}
-    return sendStream(event,createReadStream(path,range||undefined));
+    return sendFile(path);
   } catch {throw createError({statusCode:503,statusMessage:"Model preparation failed; retry to resume"});}
 });

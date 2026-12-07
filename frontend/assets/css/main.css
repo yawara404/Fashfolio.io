@@ -2,24 +2,49 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Single source of truth for design tokens. All surfaces, status colors and
+   elevations reference these; component CSS must not invent new hex values. */
 :root {
   color-scheme: light;
-  --ink: #2d303b;
-  --muted: #6c7280;
-  --subtle: #8b929f;
-  --line: #e1e4ec;
-  --line-strong: #cbd0dc;
-  --accent: #6261d6;
-  --accent-hover: #4e4dbd;
+  /* Text & lines */
+  --ink: #20242e;
+  --muted: #626977; /* 5.5:1 on white (AA) */
+  --subtle: #6e7684; /* 4.6:1 on white (AA) */
+  --line: #e0e3e9;
+  --line-strong: #cbd1db;
+  /* Brand */
+  --accent: #4f46c7;
+  --accent-hover: #4038af;
   --accent-fg: #ffffff;
-  --accent-soft: #efeffc;
+  --accent-soft: #eeeffb;
+  --accent-ring: #4f46c71f;
+  /* Surfaces */
   --paper: #ffffff;
-  --canvas: #f3f4f8;
-  --raised: #f8f9fc;
-  --hover: #eef0f6;
+  --canvas: #f4f5f7;
+  --raised: #f8f9fb;
+  --hover: #eef0f4;
   --input: #ffffff;
-  --pink: #6261d6;
-  --pink-soft: #efeffc;
+  --stage: #edeef1;
+  /* Status */
+  --success: #278566;
+  --success-soft: #e8f6ee;
+  --success-line: #d9ecdf;
+  --danger: #ad425b;
+  --danger-soft: #fff0f3;
+  --danger-line: #f3d5dd;
+  --warning: #98662f;
+  /* Elevation */
+  --shadow-xs: 0 1px 2px #20242e0f;
+  --shadow-sm: 0 1px 4px #20242e12;
+  --shadow-md: 0 2px 8px #20242e14;
+  --shadow-lg: 0 8px 30px #20242e1a;
+  --shadow-xl: 0 24px 80px #20242e26;
+  --overlay: #080a10a8;
+  --overlay-soft: #252a4159;
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 0.15s;
+  --dur-base: 0.2s;
   font-family: Inter, "Noto Sans JP", sans-serif;
   font-synthesis: none;
 }
@@ -49,14 +74,18 @@ textarea {
 button {
   cursor: pointer;
   transition:
-    background 0.15s,
-    color 0.15s,
-    border-color 0.15s,
-    box-shadow 0.15s;
+    background var(--dur-fast),
+    color var(--dur-fast),
+    border-color var(--dur-fast),
+    box-shadow var(--dur-fast),
+    transform var(--dur-fast) var(--ease);
 }
 button {
   border: 0;
   background: none;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 button:disabled {
   cursor: not-allowed;
@@ -85,7 +114,8 @@ textarea:focus-visible,
   outline-offset: 3px;
 }
 ::selection {
-  background: var(--raised);
+  background: var(--accent-soft);
+  color: var(--ink);
 }
 ::-webkit-scrollbar {
   width: 5px;
@@ -123,9 +153,9 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 7px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 1.7px;
+  letter-spacing: 1.2px;
   color: var(--muted);
 }
 .intro-eyebrow > span {
@@ -204,7 +234,7 @@ textarea:focus-visible,
   background: var(--raised);
 }
 .eyebrow {
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: 1.5px;
   font-weight: 600;
   color: var(--muted);
@@ -251,7 +281,7 @@ textarea:focus-visible,
   margin-bottom: 7px;
 }
 .field-label > span {
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
 }
 .text-input {
@@ -262,14 +292,26 @@ textarea:focus-visible,
   font-size: 11px;
   padding: 9px 10px;
 }
-.text-input:focus {
-  border-color: var(--line);
+/* Consistent focus affordance: accent border + soft ring on every text entry. */
+.text-input:focus,
+.notes-input:focus,
+.ai-assistant textarea:focus,
+.style-select select:focus,
+.select-field select:focus,
+.fitting-category-select select:focus,
+.prompt-preset-select select:focus,
+.generation-form > input:focus,
+.generation-form > select:focus,
+.generation-form > textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+  outline: none;
 }
 .title-input {
   margin-bottom: 14px;
 }
 .outfit-name-en { margin: -9px 0 12px; color: var(--muted); font-size: 9px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.outfit-name-en span { color: var(--subtle); font-family: 'JetBrains Mono', monospace; font-size: 8px; letter-spacing: .08em; margin-right: 5px; }
+.outfit-name-en span { color: var(--subtle); font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: .08em; margin-right: 5px; }
 .outfit-list {
   display: flex;
   flex-direction: column;
@@ -318,7 +360,7 @@ textarea:focus-visible,
 }
 .part-category {
   display: block;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   margin-bottom: 4px;
 }
@@ -378,7 +420,7 @@ textarea:focus-visible,
   color: var(--muted);
 }
 .tiny-label {
-  font-size: 6px;
+  font-size: 9px;
   letter-spacing: 0.8px;
   color: var(--muted);
 }
@@ -444,7 +486,7 @@ textarea:focus-visible,
   outline-offset: 3px;
 }
 .palette-edit span {
-  font-size: 7px;
+  font-size: 9px;
   letter-spacing: -0.2px;
   color: var(--muted);
   display: block;
@@ -469,7 +511,7 @@ textarea:focus-visible,
 }
 .ollama-dot.ready,
 .status-dot.ready {
-  background: var(--raised);
+  background: var(--success);
 }
 .ai-assistant textarea {
   width: 100%;
@@ -501,7 +543,7 @@ textarea:focus-visible,
 .ai-service-note {
   display: block;
   text-align: center;
-  font-size: 7px;
+  font-size: 9px;
   line-height: 1.8;
   color: var(--muted);
   margin-top: 7px;
@@ -589,7 +631,7 @@ textarea:focus-visible,
   padding: 9px 4px 10px;
   color: var(--muted);
   border-bottom: 2px solid transparent;
-  font-size: 8px;
+  font-size: 9px;
   white-space: nowrap;
 }
 .category-tabs button.active {
@@ -675,10 +717,10 @@ textarea:focus-visible,
   gap: 4px;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
 }
 .style-filter input {
-  accent-color: #a083bc;
+  accent-color: var(--accent);
   width: 10px;
   height: 10px;
 }
@@ -704,7 +746,7 @@ textarea:focus-visible,
   color: var(--ink);
 }
 .atlas-heading > span:last-child {
-  font-size: 6px;
+  font-size: 9px;
   letter-spacing: 1px;
   color: var(--ink);
 }
@@ -743,7 +785,7 @@ textarea:focus-visible,
 .garment-card.selected .garment-image {
   border-color: var(--line-strong);
   background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px #c49bc320;
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
 }
 .garment-card:hover .garment-image {
   border-color: var(--line-strong);
@@ -764,7 +806,7 @@ textarea:focus-visible,
   top: 10px;
   left: 10px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: 0.5px;
 }
 .card-check {
@@ -800,7 +842,7 @@ textarea:focus-visible,
   color: var(--ink);
 }
 .garment-en {
-  font-size: 7px;
+  font-size: 9px;
   font-weight: 400;
   color: var(--muted);
   margin-top: 3px;
@@ -823,7 +865,7 @@ textarea:focus-visible,
   border-top: 1px solid var(--line);
   padding-top: 7px;
   margin-top: 8px;
-  font-size: 7px;
+  font-size: 9px;
   color: var(--muted);
 }
 .garment-colors {
@@ -842,7 +884,7 @@ textarea:focus-visible,
   justify-content: center;
   align-items: center;
   gap: 7px;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   padding: 16px 0 4px;
   text-align: center;
@@ -853,9 +895,20 @@ textarea:focus-visible,
 }
 .garment-skeleton {
   aspect-ratio: 1/1.8;
-  background: var(--raised);
-  animation: pulse 1.5s infinite;
   border-radius: 7px;
+  background: linear-gradient(
+    100deg,
+    var(--raised) 40%,
+    var(--hover) 50%,
+    var(--raised) 60%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
 }
 .atlas-empty {
   display: flex;
@@ -953,7 +1006,7 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 7px;
+  font-size: 9px;
   color: var(--muted);
 }
 .generated-label {
@@ -980,7 +1033,7 @@ textarea:focus-visible,
   border-bottom-color: var(--line-strong);
 }
 .output-tabs button > span {
-  font-size: 7px;
+  font-size: 9px;
   background: var(--raised);
   border-radius: 3px;
   padding: 1px 3px;
@@ -996,7 +1049,7 @@ textarea:focus-visible,
   border-radius: 0 0 6px 6px;
 }
 .output-format-label {
-  font-size: 6px;
+  font-size: 9px;
   letter-spacing: 1.2px;
   color: var(--muted);
   margin-bottom: 12px;
@@ -1021,7 +1074,7 @@ textarea:focus-visible,
   justify-content: space-between;
   gap: 8px;
   color: var(--muted);
-  font-size: 7px;
+  font-size: 9px;
   margin: 9px 0 15px;
 }
 .output-notice {
@@ -1059,11 +1112,11 @@ textarea:focus-visible,
   color: var(--accent);
 }
 .export-actions button > span {
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
 }
 .export-hint {
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   text-align: center;
   margin-top: 12px;
@@ -1147,7 +1200,7 @@ textarea:focus-visible,
   padding: 8px 25px;
   border-top: 1px solid var(--line);
   background: var(--canvas);
-  font-size: 7px;
+  font-size: 9px;
   letter-spacing: 0.2px;
   color: var(--muted);
 }
@@ -1160,7 +1213,7 @@ textarea:focus-visible,
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   padding: 0;
 }
@@ -1202,7 +1255,7 @@ textarea:focus-visible,
   padding: 13px 16px;
   background: var(--paper);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 30px #4a27591a;
+  box-shadow: var(--shadow-lg);
   border-radius: 8px;
   max-width: min(620px, calc(100% - 30px));
   font-size: 11px;
@@ -1222,13 +1275,13 @@ textarea:focus-visible,
 .toast-enter-active,
 .toast-leave-active {
   transition:
-    opacity 0.2s,
-    margin 0.2s;
+    opacity 0.22s var(--ease),
+    transform 0.22s var(--ease);
 }
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  margin-bottom: -8px;
+  transform: translate(-50%, 10px);
 }
 .saved-dialog {
   width: 460px;
@@ -1239,10 +1292,10 @@ textarea:focus-visible,
   background: var(--paper);
   color: var(--ink);
   padding: 25px;
-  box-shadow: 0 20px 70px #38244222;
+  box-shadow: var(--shadow-xl);
 }
 .saved-dialog::backdrop {
-  background: #30203955;
+  background: var(--overlay-soft);
   backdrop-filter: blur(3px);
 }
 .dialog-heading {
@@ -1443,12 +1496,12 @@ textarea:focus-visible,
 .reference-image-grid > a > span {
   display: flex;
   justify-content: space-between;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   margin-top: 5px;
 }
 .reference-footnote {
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   line-height: 1.9;
   margin-top: 24px;
@@ -1468,13 +1521,8 @@ textarea:focus-visible,
     transform: rotate(360deg);
   }
 }
-@keyframes pulse {
-  50% {
-    opacity: 0.4;
-  }
-}
-/* Calm surfaces with readable secondary text. Pink is used for atlas structure;
-   Reflens's indigo is reserved for the primary action and keyboard focus. */
+/* Calm surfaces with readable secondary text. Structural labels stay muted;
+   the indigo accent token is reserved for primary actions and keyboard focus. */
 .field-label,
 .part-category,
 .part-pick strong,
@@ -1659,7 +1707,7 @@ textarea:focus-visible,
   }
   .category-tabs button {
     min-width: 52px;
-    font-size: 7px;
+    font-size: 9px;
   }
   .atlas-scroll {
     padding-left: 18px;
@@ -1672,16 +1720,16 @@ textarea:focus-visible,
     font-size: 10px;
   }
   .garment-en {
-    font-size: 7px;
+    font-size: 9px;
   }
   .garment-description {
-    font-size: 8px;
+    font-size: 9px;
   }
   .garment-meta {
-    font-size: 7px;
+    font-size: 9px;
   }
   .palette-edit span {
-    font-size: 6px;
+    font-size: 8px;
   }
 }
 @media (max-width: 1100px) {
@@ -1821,7 +1869,7 @@ textarea:focus-visible,
     padding: 10px;
   }
   .intro-eyebrow {
-    font-size: 6px;
+    font-size: 9px;
     letter-spacing: 1px;
   }
   .studio-workspace {
@@ -1868,7 +1916,7 @@ textarea:focus-visible,
     padding-top: 0;
   }
   .palette-edit span {
-    font-size: 7px;
+    font-size: 9px;
   }
   .ai-assistant {
     grid-column: 2;
@@ -1896,7 +1944,7 @@ textarea:focus-visible,
     font-size: 9px;
   }
   .part-category {
-    font-size: 7px;
+    font-size: 9px;
   }
   .part-actions {
     gap: 0;
@@ -1919,7 +1967,7 @@ textarea:focus-visible,
     padding: 0 16px;
   }
   .category-tabs button {
-    font-size: 8px;
+    font-size: 9px;
     min-width: 58px;
     gap: 9px;
   }
@@ -1940,10 +1988,10 @@ textarea:focus-visible,
     font-size: 10px;
   }
   .garment-en {
-    font-size: 8px;
+    font-size: 9px;
   }
   .garment-meta {
-    font-size: 8px;
+    font-size: 9px;
   }
   .garment-image {
     aspect-ratio: 1/1.2;
@@ -1977,7 +2025,7 @@ textarea:focus-visible,
     font-size: 12px;
   }
   .output-format-label {
-    font-size: 8px;
+    font-size: 9px;
   }
   .output-meta {
     font-size: 9px;
@@ -2008,13 +2056,13 @@ textarea:focus-visible,
     padding: 24px 20px;
   }
   .app-footer {
-    font-size: 7px;
+    font-size: 9px;
     padding: 12px 20px;
     gap: 8px;
     flex-wrap: wrap;
   }
   .app-footer button {
-    font-size: 8px;
+    font-size: 9px;
   }
 }
 @media (max-width: 450px) {
@@ -2038,7 +2086,7 @@ textarea:focus-visible,
     padding: 8px 11px;
   }
   .intro-eyebrow {
-    font-size: 6px;
+    font-size: 9px;
   }
   .outfit-panel {
     gap: 0 14px;
@@ -2054,7 +2102,7 @@ textarea:focus-visible,
     font-size: 9px;
   }
   .part-pick strong {
-    font-size: 8px;
+    font-size: 9px;
   }
   .part-actions .icon-button {
     padding: 2px;
@@ -2074,7 +2122,7 @@ textarea:focus-visible,
     padding: 5px 0;
   }
   .part-category {
-    font-size: 7px;
+    font-size: 9px;
   }
   .outfit-panel .section-label > span:first-child {
     font-size: 9px;
@@ -2090,7 +2138,7 @@ textarea:focus-visible,
     gap: 3px;
   }
   .palette-edit span {
-    font-size: 6px;
+    font-size: 8px;
     letter-spacing: -0.4px;
   }
   .ai-assistant textarea {
@@ -2098,15 +2146,15 @@ textarea:focus-visible,
     padding: 8px;
   }
   .ai-button {
-    font-size: 8px;
+    font-size: 9px;
     padding: 9px 4px;
     gap: 4px;
   }
   .ai-service-note {
-    font-size: 7px;
+    font-size: 9px;
   }
   .random-button {
-    font-size: 8px;
+    font-size: 9px;
     padding: 9px 5px;
     gap: 4px;
   }
@@ -2130,7 +2178,7 @@ textarea:focus-visible,
   }
   .category-tabs button {
     min-width: 55px;
-    font-size: 7px;
+    font-size: 9px;
   }
   .atlas-controls {
     padding: 16px;
@@ -2161,13 +2209,13 @@ textarea:focus-visible,
     line-height: 1.8;
   }
   .garment-en {
-    font-size: 8px;
+    font-size: 9px;
   }
   .garment-meta {
-    font-size: 8px;
+    font-size: 9px;
   }
   .atlas-heading > span:last-child {
-    font-size: 5px;
+    font-size: 9px;
     letter-spacing: 0.5px;
   }
   .atlas-heading-separator {
@@ -2193,7 +2241,7 @@ textarea:focus-visible,
     gap: 12px;
   }
   .reference-search-actions .text-link {
-    font-size: 8px;
+    font-size: 9px;
   }
   .toast-message {
     font-size: 11px;
@@ -2289,7 +2337,7 @@ textarea:focus-visible,
   margin: 8px 0 0;
 }
 .tryon-view-badge {
-  font-size: 7px;
+  font-size: 9px;
   letter-spacing: 1px;
   display: flex;
   align-items: center;
@@ -2327,7 +2375,7 @@ textarea:focus-visible,
 }
 .proportion-switch button.active {
   background: var(--paper);
-  box-shadow: 0 1px 4px #55416c0a;
+  box-shadow: var(--shadow-sm);
   color: var(--accent);
 }
 .proportion-switch button:hover {
@@ -2342,7 +2390,7 @@ textarea:focus-visible,
   margin-left: 2px;
 }
 .proportion-switch small {
-  font-size: 8px;
+  font-size: 9px;
 }
 .mannequin-stage {
   display: flex;
@@ -2363,7 +2411,7 @@ textarea:focus-visible,
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 6px;
+  font-size: 9px;
   letter-spacing: 1.1px;
   color: var(--muted);
   z-index: 1;
@@ -2393,7 +2441,7 @@ textarea:focus-visible,
   justify-content: space-between;
   gap: 10px;
   padding: 14px 18px;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   pointer-events: none;
 }
@@ -2404,7 +2452,7 @@ textarea:focus-visible,
   white-space: nowrap;
 }
 .stage-caption > span:last-child {
-  font-size: 6px;
+  font-size: 9px;
   letter-spacing: 0.7px;
   white-space: nowrap;
 }
@@ -2429,7 +2477,7 @@ textarea:focus-visible,
 .stage-backgrounds button.active {
   box-shadow:
     0 0 0 2px white,
-    0 0 0 3px #b098c1;
+    0 0 0 3px var(--accent);
 }
 .stage-zoom {
   display: flex;
@@ -2439,7 +2487,7 @@ textarea:focus-visible,
 }
 .stage-zoom input {
   width: 85px;
-  accent-color: #ae91bd;
+  accent-color: var(--accent);
   height: 3px;
 }
 .stage-zoom button {
@@ -2473,7 +2521,7 @@ textarea:focus-visible,
   align-items: flex-start;
   gap: 6px;
   line-height: 1.9;
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   margin: 14px 0 0;
   flex-shrink: 0;
@@ -2571,7 +2619,7 @@ textarea:focus-visible,
   margin-top: 7px;
 }
 .fitting-item small {
-  font-size: 8px;
+  font-size: 9px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -2688,7 +2736,7 @@ textarea:focus-visible,
     font-size: 18px;
   }
   .tryon-view-badge {
-    font-size: 6px;
+    font-size: 9px;
   }
   .proportion-controls {
     flex-wrap: wrap;
@@ -2705,13 +2753,13 @@ textarea:focus-visible,
     padding: 7px;
   }
   .proportion-switch small {
-    font-size: 8px;
+    font-size: 9px;
   }
   .mannequin-stage {
     min-height: 450px;
   }
   .stage-corner {
-    font-size: 5px;
+    font-size: 9px;
     left: 12px;
     right: 12px;
   }
@@ -2732,7 +2780,7 @@ textarea:focus-visible,
     padding: 12px;
   }
   .stage-caption > span:last-child {
-    font-size: 5px;
+    font-size: 9px;
   }
 }
 
@@ -2756,7 +2804,7 @@ body,
   background: var(--paper);
 }
 .intro-eyebrow {
-  font-size: 7px;
+  font-size: 9px;
   letter-spacing: 1.1px;
   color: var(--subtle);
 }
@@ -2875,14 +2923,14 @@ body,
   color: var(--subtle);
 }
 .provider-status.connected {
-  background: #12301f;
-  color: #4ade9c;
+  background: var(--success-soft);
+  color: var(--success);
 }
 .toast-message {
   background: var(--raised);
   color: var(--ink);
   border-color: var(--line-strong);
-  box-shadow: 0 8px 30px #0005;
+  box-shadow: var(--shadow-lg);
 }
 .saved-dialog {
   background: var(--paper);
@@ -2890,7 +2938,7 @@ body,
   border-color: var(--line-strong);
 }
 .saved-dialog::backdrop {
-  background: #080a10a8;
+  background: var(--overlay);
 }
 .tryon-caption {
   color: var(--subtle);
@@ -2909,7 +2957,7 @@ body,
 }
 .status-dot.ready,
 .ollama-dot.ready {
-  background: #4ade9c;
+  background: var(--success);
 }
 ::-webkit-scrollbar-thumb {
   background: var(--line-strong);
@@ -3001,13 +3049,13 @@ body,
     font-size: 13px;
   }
   .intro-eyebrow {
-    font-size: 6px;
+    font-size: 9px;
   }
   .tryon-studio {
     min-height: 720px;
   }
   .save-button {
-    font-size: 8px;
+    font-size: 9px;
     padding: 8px;
   }
 }

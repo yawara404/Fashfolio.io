@@ -61,6 +61,10 @@ class ServiceTests(unittest.TestCase):
                 service.start()
             launch.assert_not_called()
 
+    def test_local_opener_bypasses_environment_proxies(self):
+        from urllib.request import ProxyHandler
+        self.assertFalse(any(isinstance(h, ProxyHandler) for h in service._LOCAL_OPENER.handlers))
+
 
 if __name__ == "__main__":
     unittest.main()

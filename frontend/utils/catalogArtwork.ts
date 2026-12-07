@@ -19,6 +19,18 @@ export function catalogArtworkAnchor(item: Garment, layer: GarmentArtworkLayer) 
   return {x:x!,y:y!};
 }
 
+/** Intrinsic viewBox size of the authored SVG (used for img2img references). */
+export function catalogArtworkSize(item: Garment): { width: number; height: number } | undefined {
+  const source = (sources as Record<string, string>)[item.id];
+  if (!source) return undefined;
+  const match = source.match(/viewBox="([^"]+)"/);
+  if (!match) return undefined;
+  const parts = match[1]!.trim().split(/\s+/).map(Number);
+  if (parts.length !== 4 || parts.some((value) => !Number.isFinite(value))) return undefined;
+  const width = parts[2]!, height = parts[3]!;
+  return width > 0 && height > 0 ? { width, height } : undefined;
+}
+
 /** The same authored illustration and paint slots are used in cards and on the body. */
 export function catalogArtworkSvg(item: Garment, palette: string[], recolor: boolean, layer?: GarmentArtworkLayer) {
   const source = (sources as Record<string, string>)[item.id];

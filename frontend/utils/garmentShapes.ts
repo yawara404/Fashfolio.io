@@ -1214,6 +1214,7 @@ export interface GarmentImagePlacement {
 export function garmentImagePlacements(
   rig: AvatarRig,
   category: string,
+  kind?: string,
 ): GarmentImagePlacement[] {
   const { cx, unit, torso, head, groundY } = rig;
   const box = (x: number, y: number, width: number, height: number): RigBox => ({
@@ -1249,14 +1250,36 @@ export function garmentImagePlacements(
     ];
   }
   if (category === "bottoms") {
+    const widthScale =
+      kind === "shorts" || kind === "dolphin"
+        ? 2.45
+        : kind === "pants" || kind === "cargo"
+          ? 2.55
+          : kind === "skirt"
+            ? 3.0
+            : kind === "tiered"
+              ? 3.2
+              : 3.3;
+    const heightRatio =
+      kind === "shorts" || kind === "dolphin"
+        ? 0.36
+        : kind === "skirt"
+          ? 0.44
+          : kind === "tiered"
+            ? 0.6
+            : kind === "long-skirt"
+              ? 0.84
+              : kind === "pants" || kind === "cargo"
+                ? 0.92
+                : 0.72;
     return [
       {
         key: "bottoms",
         box: box(
-          cx - torso.hipHalfW * 1.65,
+          cx - torso.hipHalfW * (widthScale / 2),
           torso.waistY - unit * 0.06,
-          torso.hipHalfW * 3.3,
-          (groundY - torso.waistY) * 0.72,
+          torso.hipHalfW * widthScale,
+          (groundY - torso.waistY) * heightRatio,
         ),
       },
     ];

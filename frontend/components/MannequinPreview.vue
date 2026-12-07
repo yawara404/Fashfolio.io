@@ -105,7 +105,7 @@
         <g transform="scale(.01)" :stroke-width="geometry.stroke * 100">
           <g v-for="layer in bodyLayers" :key="layer.item.id" :data-part="layer.item.category" :fill="fabric(layer.item)" :filter="`url(#${id}-cloth)`">
             <CatalogGarmentLayer v-if="!layer.item.imageUrl || layer.item.category === 'inner' || layer.item.category === 'tops' || layer.item.category === 'outer'" :tucked="layer.item.category === 'tops' && tuckBlouse" :item="layer.item" :rig="rig" :palette="palette" :palette-colors="paletteColors" plane="front" />
-            <image v-for="(box, index) in layer.boxes" v-else :key="`image-${index}`" :data-part="layer.item.category" :href="layer.item.imageUrl" v-bind="box" preserveAspectRatio="none" />
+            <image v-for="(box, index) in layer.boxes" v-else :key="`image-${index}`" :data-part="layer.item.category" :href="layer.item.imageUrl" v-bind="box" :preserveAspectRatio="layer.item.category === 'bottoms' ? 'xMidYMin meet' : 'xMidYMid meet'" />
           </g>
           <g v-if="backLayers.length" data-layer="backpack-straps" fill="none" :stroke="palette[3] || '#B6A6B7'" stroke-width="5">
             <path v-for="side in [-1,1]" :key="side" :d="`M${side*rig.torso.shoulderHalfW*.8} ${rig.torso.shoulderY+5}Q${side*rig.torso.chestHalfW*.75} ${rig.torso.chestY} ${side*rig.torso.waistHalfW*.85} ${rig.torso.waistY}`" />
@@ -206,7 +206,7 @@ const layers = computed(() => {
     if (!item) return [];
     const head = category === "head" || (category === "jewelry" && ["earrings", "hoops"].includes(item.kind));
     const r = head ? headRig.value : rig.value;
-    let boxes = item.imageUrl ? garmentImagePlacements(r, category).map((p) => p.box) : [];
+    let boxes = item.imageUrl ? garmentImagePlacements(r, category, item.kind).map((p) => p.box) : [];
     if ((category === "shoes" || category === "socks") && boxes.length === 2) {
       const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
       boxes = [{ x: left, y: top, width: Math.max(...boxes.map((b) => b.x + b.width)) - left, height: Math.max(...boxes.map((b) => b.y + b.height)) - top }];

@@ -1,14 +1,9 @@
-import { VAE_SCALE, SIGMA } from "~/utils/diffusion";
+import { VAE_SCALE, SIGMA, diffusionSigmas, scaleForSigma, schedulerStep } from "~/utils/diffusion";
 
 /** The pinned SD-Turbo Euler trailing schedule (scaled-linear training betas). */
 export function imageSchedule(steps = 4, strength = .55) {
   if (!Number.isInteger(steps) || steps < 1 || steps > 8 || strength <= 0 || strength > 1) throw new Error("Invalid img2img schedule");
-  let product = 1;
-  const sigmas = Array.from({ length: 1000 }, (_, i) => {
-    const beta = (Math.sqrt(.00085) + (Math.sqrt(.012) - Math.sqrt(.00085)) * i / 999) ** 2;
-    product *= 1 - beta;
-    return Math.sqrt((1 - product) / product);
-  });
+  const sigmas = diffusionSigmas();
   const start = steps - Math.max(1, Math.floor(steps * strength));
   const timesteps = Array.from({ length: steps }, (_, i) => Math.round(1000 - i * 1000 / steps) - 1).slice(start);
   return timesteps.map((time, i) => ({ time, sigma: sigmas[time]!, next: i === timesteps.length - 1 ? 0 : sigmas[timesteps[i + 1]!]! }));
@@ -18,13 +13,17 @@ export function imageLatents(encoded: Float32Array, noise: Float32Array, sigma: 
   return encoded.map((v, i) => v * VAE_SCALE + noise[i]! / SIGMA * sigma);
 }
 export function imageEulerStep(latents: Float32Array, prediction: Float32Array, sigma: number, next: number) {
-  if (latents.length !== prediction.length) throw new Error("Latent shape mismatch");
-  return latents.map((v, i) => v + prediction[i]! * (next - sigma));
+  return schedulerStep(latents, prediction, sigma, next);
 }
 export function imageTensor(pixels: Uint8ClampedArray, width = 512, height = 512) {
   const n = width * height, tensor = new Float32Array(3 * n);
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) tensor[c * n + i] = pixels[i * 4 + c]! / 127.5 - 1;
   return tensor;
+}
+/** Keep the schedule scaling in one place for both pipelines. */
+export function imageLatentInput(latents: Float32Array, sigma = SIGMA) {
+  const divisor = scaleForSigma(sigma);
+  return latents.map((value) => value / divisor);
 }
 /** ONNX's pinned encoder uses float16 IO; typed-array bits are explicit. */
 export function toFloat16(input: Float32Array) {

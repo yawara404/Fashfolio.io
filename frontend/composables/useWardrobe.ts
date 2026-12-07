@@ -7,6 +7,7 @@ import { translateCoordinatePrompt } from "~/utils/generationPrompt";
 import { catalogArtworkUrl } from "~/utils/catalogArtwork";
 import { useAvatar } from "~/composables/useAvatar";
 import { resolveStudioPose } from "~/data/studioPoses";
+import { outfitPresetSelections, type OutfitPreset } from "~/data/outfitPresets";
 import { garmentPaint, canPaintGarment, sanitizeGarmentColors } from "~/utils/garmentColors";
 import { isHexColor } from "~/utils/color";
 import { hydrateCloudWorkspace, scheduleCloudSync } from "~/utils/cloudStorage";
@@ -122,6 +123,51 @@ export const useWardrobe = defineStore("wardrobe", () => {
     if (paletteId.value === "gray") palette.value=gender === "boy" ? ["#F1F0ED","#5C616A","#70747E","#92909C","#4D4C57"] : [...defaultPalette.colors];
     if (["グレーのガーリーコーデ","グレーのブレザーコーデ"].includes(title.value))
       title.value=gender === "boy" ? "グレーのブレザーコーデ" : "グレーのガーリーコーデ";
+  }
+  /**
+   * Apply a ready-made cute coordinate. Locked categories keep their current
+   * garment, and the prompt is regenerated so the output panel follows the
+   * new look immediately.
+   */
+  async function applyOutfitPreset(preset: OutfitPreset) {
+    const { selections: presetSelections, skipped } = outfitPresetSelections(
+      preset,
+      catalog.value,
+      locks.value,
+    );
+    const next: Partial<Record<Category, string>> = {};
+    for (const category of catalog.value.categories) {
+      if (locks.value.includes(category.id)) {
+        if (selections.value[category.id])
+          next[category.id] = selections.value[category.id]!;
+        continue;
+      }
+      const id = presetSelections[category.id];
+      if (id) next[category.id] = id;
+    }
+    selections.value = next;
+    const presetPalette = catalog.value.palettes.find(
+      (entry) => entry.id === preset.paletteId,
+    );
+    if (presetPalette) {
+      palette.value = [...presetPalette.colors];
+      paletteId.value = presetPalette.id;
+    }
+    style.value = preset.style;
+    title.value = preset.name;
+    notes.value = preset.notes;
+    idea.value = preset.description;
+    presetAudience.value = preset.audience;
+    const skippedLabels = skipped
+      .map((category) => catalog.value.categories.find((entry) => entry.id === category)?.name || category)
+      .join("・");
+    notify(
+      skippedLabels
+        ? `「${preset.name}」を着せました。ロック中の${skippedLabels}はそのままです。`
+        : `「${preset.name}」を着せました。`,
+    );
+    await generate(false);
+    return { applied: Object.keys(presetSelections).length, skipped };
   }
   const avatar=useAvatar();
   const snapshot = computed(() => JSON.stringify({
@@ -512,6 +558,7 @@ export const useWardrobe = defineStore("wardrobe", () => {
     refreshIntegrations,
     seedDefaults,
     initialize,
+    applyOutfitPreset,
     generate,
     recommend,
     save,

@@ -1,17 +1,4 @@
-/* Studio chrome shares RefLens' quiet surfaces and indigo controls. */
-:root {
-  --ink: #20242e;
-  --muted: #626977;
-  --subtle: #737b89;
-  --line: #e0e3e9;
-  --line-strong: #cbd1db;
-  --accent: #4f46c7;
-  --accent-hover: #4038af;
-  --accent-soft: #eeeffb;
-  --canvas: #f4f5f7;
-  --raised: #f8f9fb;
-  --hover: #eef0f4;
-}
+/* Studio chrome shares the token layer defined in main.css (:root). */
 body { font-size: 13px; }
 .mobile-title { display: none; }
 .search-clear { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; margin: -5px 0; border-radius: 5px; color: var(--muted); }
@@ -23,8 +10,8 @@ body { font-size: 13px; }
 .studio-brand-name small { font-size: 9px; letter-spacing: .15px; }
 .studio-nav { border: 0; background: var(--canvas); border-radius: 9px; padding: 4px; }
 .studio-nav > a { min-height: 33px; border-radius: 6px; font-size: 12px; }
-.studio-nav > a.active { background: var(--paper); color: var(--accent); box-shadow: 0 1px 4px #20242e12; }
-.saved-coordinates-button, .reflens-link { background: var(--paper); border-color: var(--line); border-radius: 7px; font-size: 11px; min-height: 34px; }
+.studio-nav > a.active { background: var(--paper); color: var(--accent); box-shadow: var(--shadow-sm); }
+.saved-coordinates-button, .reflens-link { background: var(--paper); border-color: var(--line); border-radius: 7px; font-size: 11px; min-height: 36px; }
 .intro-bar { padding: 10px 20px; min-height: 62px; background: var(--paper); }
 .intro-eyebrow { display: none; }
 .intro-bar > div:first-child { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
@@ -48,6 +35,23 @@ body { font-size: 13px; }
 .part-category { font-size: 10px; margin-bottom: 2px; }
 .part-actions .icon-button { padding: 5px; }
 .random-button { margin: 12px 0 18px; padding: 10px 5px; font-size: 11px; }
+.outfit-presets { border-bottom: 1px solid var(--line); margin: 14px 0 14px; padding-bottom: 12px; }
+.outfit-presets .section-label { margin-bottom: 5px; }
+.outfit-presets .preset-count { color: var(--subtle); font-size: 9px; letter-spacing: .02em; }
+.preset-lead { color: var(--subtle); font-size: 9px; line-height: 1.6; margin: 0 0 8px; }
+.preset-scroll { display: flex; gap: 6px; overflow-x: auto; padding: 1px 1px 5px; scrollbar-width: thin; }
+.preset-card { flex: 0 0 106px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); text-align: left; transition: border-color .15s, background .15s, transform .15s; }
+.preset-card:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-1px); }
+.preset-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.preset-card:disabled { opacity: .6; cursor: progress; }
+.preset-card strong { font-size: 10px; font-weight: 600; line-height: 1.45; }
+.preset-card small { color: var(--muted); font-size: 9px; line-height: 1.45; }
+.preset-card em { color: var(--subtle); font-size: 8px; font-style: normal; letter-spacing: .02em; }
+.preset-swatches { display: flex; height: 8px; overflow: hidden; border-radius: 3px; border: 1px solid #00000008; margin-bottom: 2px; }
+.preset-swatches i { flex: 1; display: block; height: 100%; }
+@media (max-width: 600px) {
+  .preset-card { flex-basis: 114px; }
+}
 .section-label .text-link { font-size: 10px; }
 .ai-assistant textarea, .notes-input { font-size: 12px; line-height: 1.8; }
 .ai-button { font-size: 11px; }
@@ -80,7 +84,7 @@ body { font-size: 13px; }
 .garment-card { width: 100%; }
 .garment-card .garment-image, .fitting-item > span { border-radius: 8px; border: 1px solid var(--line); background: var(--paper); box-shadow: none; }
 .garment-card .garment-image { aspect-ratio: 1.1; height: auto; }
-.garment-card:hover .garment-image, .fitting-item:hover > span { background: var(--paper); box-shadow: 0 2px 8px #20242e08; border-color: var(--line-strong); }
+.garment-card:hover .garment-image, .fitting-item:hover > span { background: var(--paper); box-shadow: var(--shadow-xs); border-color: var(--line-strong); }
 .garment-card.selected .garment-image, .fitting-item.selected > span { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); border-color: var(--accent); }
 .garment-image img, .fitting-item img { filter: none; }
 .garment-card:hover .garment-image img, .fitting-item:hover img { transform: none; }
@@ -121,9 +125,9 @@ body { font-size: 13px; }
 .mannequin-stage::before { display: none; }
 .mannequin-viewport { inset: 22px 0 25px; padding: 0; }
 .mannequin-preview { width: auto; height: 100%; max-width: 100%; max-height: 100%; filter: none; }
-.stage-corner { font-size: 8px; letter-spacing: .7px; top: 13px; }
+.stage-corner { font-size: 9px; letter-spacing: .7px; top: 13px; }
 .stage-caption { font-size: 10px; padding: 12px 16px; }
-.stage-caption > span:last-child { font-size: 8px; letter-spacing: .4px; }
+.stage-caption > span:last-child { font-size: 9px; letter-spacing: .4px; }
 .tryon-options { font-size: 11px; gap: 15px; padding: 12px 0; justify-content: flex-start; flex-wrap: wrap; }
 .tryon-options input { accent-color: var(--accent); }
 .tryon-export { gap: 7px; }
@@ -142,8 +146,7 @@ body { font-size: 13px; }
 .fitting-item[draggable] { cursor: grab; }
 .app-footer { height: 30px; padding: 0 20px; font-size: 9px; }
 .app-footer button { font-size: 10px; }
-.status-dot.ready, .ollama-dot.ready { background: #278566; }
-.toast-message { background: var(--paper); border-color: var(--line); box-shadow: 0 4px 20px #20242e18; font-size: 12px; }
+.toast-message { background: var(--paper); border-color: var(--line); box-shadow: var(--shadow-lg); font-size: 12px; }
 .mobile-pane-nav { display: none; }
 @media (min-width: 1400px) {
   .studio-workspace { grid-template-columns: 272px minmax(0, 1fr) 336px; }
@@ -184,7 +187,7 @@ body { font-size: 13px; }
   .intro-bar { padding: 10px 14px; min-height: 58px; gap: 10px; align-items: center; }
   .intro-bar h1 { font-size: 17px; max-width: 280px; margin: 0; }
   .intro-bar p { display: none; }
-  .intro-eyebrow { font-size: 8px; }
+  .intro-eyebrow { font-size: 9px; }
   .save-button { font-size: 11px; padding: 9px; min-height: 38px; }
   .save-button svg { display: none; }
   .wardrobe-topline { padding: 14px 16px 10px; }
@@ -199,7 +202,7 @@ body { font-size: 13px; }
   .atlas-search { flex-basis: 100%; }
   .atlas-scroll { padding: 0 16px 24px; }
   .garment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
-  .atlas-heading > span:last-child { font-size: 8px; }
+  .atlas-heading > span:last-child { font-size: 9px; }
   .garment-description { font-size: 11px; }
   .outfit-panel, .prompt-panel, .tryon-wardrobe { padding: 18px 16px; }
   .tryon-studio { padding: 14px 12px; }
@@ -235,13 +238,13 @@ body { font-size: 13px; }
 .fitting-search:focus-within { border-color: var(--accent); }
 .fitting-library-body { display: grid; grid-template-columns: 57px minmax(0, 1fr); flex: 1; min-height: 0; border-top: 1px solid var(--line); }
 .fitting-category-rail { border-right: 1px solid var(--line); background: var(--raised); padding-top: 5px; overflow-y: auto; }
-.fitting-category-rail button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 60px; padding: 8px 2px; color: var(--muted); border-left: 2px solid transparent; font-size: 8px; white-space: nowrap; }
+.fitting-category-rail button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 60px; padding: 8px 2px; color: var(--muted); border-left: 2px solid transparent; font-size: 9px; white-space: nowrap; }
 .fitting-category-rail button:hover { background: var(--hover); }
 .fitting-category-rail button.active { background: var(--accent-soft); color: var(--accent); border-left-color: var(--accent); }
 .fitting-category-rail i { position: absolute; top: 10px; right: 10px; width: 3px; height: 3px; border-radius: 50%; background: var(--accent); }
 .fitting-library-content { padding: 12px; overflow-y: auto; min-width: 0; }
 .fitting-active-category { display: flex; justify-content: space-between; align-items: center; margin-bottom: 13px; font-size: 11px; font-weight: 500; }
-.fitting-active-category > span { font-size: 8px; letter-spacing: .7px; color: var(--subtle); font-weight: 400; }
+.fitting-active-category > span { font-size: 9px; letter-spacing: .7px; color: var(--subtle); font-weight: 400; }
 .tryon-wardrobe .fitting-items { gap: 13px 9px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tryon-wardrobe .fitting-item > span { border-radius: 5px; background: var(--raised); }
 .tryon-wardrobe .fitting-item.selected > span { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -261,7 +264,7 @@ body { font-size: 13px; }
 .pose-generation-bar .text-link { flex-shrink: 0; font-size: 10px; }
 .pose-generation-bar small { margin-left: 6px; color: var(--subtle); font-size: 9px; }
 .pose-generation-bar.is-generated { color: var(--accent); }
-.pose-generation-error { margin: 0 0 9px; font-size: 11px; color: #a44949; line-height: 1.8; }
+.pose-generation-error { margin: 0 0 9px; font-size: 11px; color: var(--danger); line-height: 1.8; }
 .pose-generation-error button { margin-left: 8px; }
 .outfit-list > .pose-items { padding: 8px 10px 14px; }
 .fitting-inspector { border-right: 0; border-left: 1px solid var(--line); }
@@ -282,8 +285,8 @@ body { font-size: 13px; }
 .fitting-export-actions .button { font-size: 11px; padding: 9px 11px; border-radius: 5px; }
 .fitting-export-actions .icon-button { width: 32px; height: 32px; border: 1px solid var(--line); background: var(--paper); }
 .tryon-studio .proportion-controls { padding: 0 0 10px; margin: 0; }
-.tryon-studio .mannequin-stage { border-radius: 5px; background-color: #edeef1; flex: 1 0 410px; }
-.tryon-studio .stage-corner { font-size: 8px; }
+.tryon-studio .mannequin-stage { border-radius: 5px; background-color: var(--stage); flex: 1 0 410px; }
+.tryon-studio .stage-corner { font-size: 9px; }
 .tryon-studio .mannequin-preview { transform-origin: 50% 50%; }
 .tryon-studio .tryon-stage-tools { margin-top: 9px; }
 .tryon-studio .tryon-options { border-top: 1px solid var(--line); margin-top: 9px; padding: 9px 0 0; font-size: 10px; }
@@ -316,7 +319,7 @@ body { font-size: 13px; }
 .fitting-audience-tabs button.active { background:var(--accent-soft,#eeedfb); color:var(--accent,#5749ce); font-weight:600; }
 .fitting-tile-actions { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .fitting-remove-local { padding: 5px 0; font-size: 9px; color: var(--muted); text-decoration: underline; flex-shrink: 0; }
-.fitting-remove-local:hover { color: #ad425b; }
+.fitting-remove-local:hover { color: var(--danger); }
 @media (max-width: 760px) { .outfit-panel .palette-section { border-top: 1px solid var(--line); padding-top: 18px; } }
 
 /* Per-garment paint controls share the quiet, compact inspector layout. */
@@ -346,4 +349,13 @@ body { font-size: 13px; }
   .intro-bar h1 { font-size: 15px; white-space: nowrap; }
   .intro-right { gap: 4px; }
   .intro-right .coordinate-history .icon-button { width: 24px; }
+}
+
+/* Touch comfort: keep frequent tap targets usable on small screens. */
+@media (max-width: 1100px) {
+  .view-switch button { min-height: 36px; }
+  .output-tabs button { min-height: 40px; }
+  .search-clear { width: 32px; height: 32px; }
+  .generation-settings button { min-height: 36px; }
+  .fitting-source-tabs button { min-height: 38px; }
 }

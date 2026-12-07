@@ -13,7 +13,9 @@ import socket
 import subprocess
 import sys
 from urllib.parse import urlsplit
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
+
+_LOCAL_OPENER = build_opener(ProxyHandler({}))
 
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = f"gui/{os.getuid()}"
@@ -35,7 +37,7 @@ def installed(name):
 
 
 def fetch(path, port=3005):
-    with urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
+    with _LOCAL_OPENER.open(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
         body = response.read(2 * 1024 * 1024).decode("utf-8")
         if response.status != 200:
             raise ValueError(f"HTTP {response.status}")

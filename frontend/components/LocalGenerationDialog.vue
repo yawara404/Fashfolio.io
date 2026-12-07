@@ -42,20 +42,20 @@
           </span>
         </p>
         <p v-if="descriptionIsAuto && descriptionUnknown.length" class="field-help prompt-unknown">未対応の言葉: {{ descriptionUnknown.join('・') }}。英語で追記すると反映されます。</p>
-        <label class="prompt-preset-select" for="generation-preset">
-          <span>絵柄プリセット</span>
-          <select id="generation-preset" v-model="artStylePreset" :disabled="generatingLocal">
-            <option value="auto">コーデ名から自動（未指定はシンプル）</option>
-            <option v-for="preset in ART_STYLE_PRESETS" :key="preset.id" :value="preset.id">
-              {{ preset.name }}
-            </option>
-          </select>
-          <small>{{ presetHint }}</small>
-        </label>
-        <p class="generation-guard"><UserX :size="12" />人物と背景は描かず、衣装だけを白背景で生成します。</p>
+        <p class="field-help">長い説明は、固定の構図と人物除外ガードを残すため先頭から約120文字まで使われます。</p>
+        <p class="generation-style-lock"><Sparkles :size="12" />絵柄は衣装棚と同じフラットなアニメ調。図鑑のように服単体を正面配置します。</p>
+        <p class="generation-guard"><UserX :size="12" />人物と背景は描かず、衣装だけを白背景に図鑑風に配置します。</p>
+        <PromptRecipePicker :disabled="generatingLocal" @pick="addDescriptionSuggestion" />
         <PromptSuggestionGuide :disabled="generatingLocal" @pick="addDescriptionSuggestion" />
         <p class="field-help">形のベースは試着時の配置・サイズに使います。</p>
         <div class="generation-settings"><label for="generation-seed">Seed<input id="generation-seed" v-model.number="seed" type="number" min="1" max="4294967295" :disabled="generatingLocal" /></label><button class="icon-button" :disabled="generatingLocal" aria-label="Seedをランダムにする" @click="randomSeed"><Shuffle :size="15" /></button></div>
+        <label class="prompt-preset-select generation-quality" for="generation-steps">
+          <span>生成品質（ステップ）</span>
+          <select id="generation-steps" v-model.number="qualitySteps" :disabled="generatingLocal">
+            <option v-for="step in stepOptions" :key="step" :value="step">{{ step }}ステップ{{ step === DEFAULT_TEXT_STEPS ? '（標準）' : step === 1 ? '（高速）' : step >= 3 ? '（高品質）' : '' }}</option>
+          </select>
+          <small>増やすほど衣装の形と色が安定します。生成時間も少し長くなります。</small>
+        </label>
         <label class="generation-cutout"><input v-model="cutout" type="checkbox" :disabled="generatingLocal" />白背景を簡易透過する</label>
       </div>
       <div class="generation-result">
@@ -86,17 +86,9 @@
           </span>
         </p>
         <p v-if="themeIsAuto && themeUnknown.length" class="field-help prompt-unknown">未対応の言葉: {{ themeUnknown.join('・') }}。英語で追記すると反映されます。</p>
-        <label class="prompt-preset-select" for="batch-art-preset">
-          <span>絵柄プリセット</span>
-          <select id="batch-art-preset" v-model="artStylePreset" :disabled="generatingLocal">
-            <option value="auto">コーデ名から自動（未指定はシンプル）</option>
-            <option v-for="preset in ART_STYLE_PRESETS" :key="preset.id" :value="preset.id">
-              {{ preset.name }}
-            </option>
-          </select>
-          <small>{{ presetHint }}</small>
-        </label>
-        <p class="generation-guard"><UserX :size="12" />人物と背景は描かず、衣装だけを白背景で生成します。</p>
+        <p class="generation-style-lock"><Sparkles :size="12" />絵柄は衣装棚と同じフラットなアニメ調。図鑑のように服単体を正面配置します。</p>
+        <p class="generation-guard"><UserX :size="12" />人物と背景は描かず、衣装だけを白背景に図鑑風に配置します。</p>
+        <PromptRecipePicker mode="theme" :disabled="generatingLocal" @pick="addThemeSuggestion" />
         <PromptSuggestionGuide :disabled="generatingLocal" @pick="addThemeSuggestion" />
         <div class="batch-slots-header">
           <span class="field-label">生成する部位</span>
@@ -115,9 +107,32 @@
               <span class="batch-slot-base-name">{{ slot.baseItem?.name || '未選択' }}</span>
               <span class="batch-slot-change">変更</span>
             </button>
+            <details v-if="slot.enabled" class="batch-slot-prompt" :open="!!slot.raw.prompt">
+              <summary>{{ slot.raw.prompt ? '個別プロンプト設定中' : 'この部位のプロンプトを個別設定' }}</summary>
+              <textarea
+                :id="`batch-prompt-${slot.category}`"
+                v-model="slot.raw.prompt"
+                rows="2"
+                maxlength="160"
+                :disabled="generatingLocal"
+                :placeholder="slot.autoPrompt"
+                :aria-label="`${slot.categoryName}の個別プロンプト`"
+              />
+              <div class="batch-slot-prompt-actions">
+                <small>空欄なら共通テーマから自動。この部位だけ服・色・素材を変えられます。</small>
+                <button v-if="slot.raw.prompt" type="button" class="text-link" :disabled="generatingLocal" @click="slot.raw.prompt = ''">共通テーマに戻す</button>
+              </div>
+            </details>
           </div>
         </div>
         <div class="generation-settings"><label for="batch-seed">開始Seed（部位ごとに +1）<input id="batch-seed" v-model.number="seed" type="number" min="1" max="4294967295" :disabled="generatingLocal" /></label><button class="icon-button" :disabled="generatingLocal" aria-label="Seedをランダムにする" @click="randomSeed"><Shuffle :size="15" /></button></div>
+        <label class="prompt-preset-select generation-quality" for="batch-steps">
+          <span>生成品質（ステップ）</span>
+          <select id="batch-steps" v-model.number="qualitySteps" :disabled="generatingLocal">
+            <option v-for="step in stepOptions" :key="step" :value="step">{{ step }}ステップ{{ step === DEFAULT_TEXT_STEPS ? '（標準）' : step === 1 ? '（高速）' : step >= 3 ? '（高品質）' : '' }}</option>
+          </select>
+          <small>コーデ内の全パーツを同じステップ数で揃え、仕上がりを安定させます。</small>
+        </label>
         <label class="generation-cutout"><input v-model="cutout" type="checkbox" :disabled="generatingLocal" />白背景を簡易透過する</label>
         <label class="generation-cutout"><input v-model="batchUsePalette" type="checkbox" :disabled="generatingLocal" />現在の配色パレットを反映する</label>
       </div>
@@ -172,14 +187,27 @@
     <p v-if="device.warning" class="field-help">{{ device.warning }}</p>
     <div class="generation-actions">
       <div class="generation-primary-actions">
-        <button v-if="generationMode === 'single' && !generatingLocal" class="button primary" :disabled="device.supported !== true || !description.trim() || !base" @click="generate"><Sparkles :size="15" />{{ device.preview ? 'もう一度生成する' : device.ready ? 'この端末で生成する' : 'この端末で生成する（初回 約2.5GB）' }}</button>
-        <button v-if="generationMode === 'batch' && !generatingLocal" class="button primary" :disabled="device.supported !== true || !enabledBatchSlots.length" @click="generateBatch"><Layers :size="15" />{{ device.batchResults.length ? `もう一度1コーデ生成する（${enabledBatchSlots.length}点）` : device.ready ? `1コーデまとめて生成する（${enabledBatchSlots.length}点）` : `1コーデまとめて生成（${enabledBatchSlots.length}点 · 初回 約2.5GB）` }}</button>
-        <button v-if="!device.ready && !device.busy" class="button secondary" :disabled="device.supported !== true" @click="device.prepare()"><Download :size="15" />モデルを準備（初回 約2.5GB）</button>
+        <button v-if="generationMode === 'single' && !generatingLocal" class="button primary" :disabled="device.supported !== true || device.phase === 'tryon' || !description.trim() || !base" @click="generate"><Sparkles :size="15" />{{ device.preview ? 'もう一度生成する' : (device.ready || device.modelCached) ? 'この端末で生成する' : 'この端末で生成する（初回 約2.5GB）' }}</button>
+        <button v-if="generationMode === 'batch' && !generatingLocal" class="button primary" :disabled="device.supported !== true || device.phase === 'tryon' || !enabledBatchSlots.length" @click="generateBatch"><Layers :size="15" />{{ device.batchResults.length ? `もう一度1コーデ生成する（${enabledBatchSlots.length}点）` : (device.ready || device.modelCached) ? `1コーデまとめて生成する（${enabledBatchSlots.length}点）` : `1コーデまとめて生成（${enabledBatchSlots.length}点 · 初回 約2.5GB）` }}</button>
+        <button v-if="!device.ready && !device.busy" class="button secondary" :disabled="device.supported !== true" @click="device.prepare()"><Download :size="15" />{{ device.modelCached ? 'モデルを確認' : 'モデルを準備（初回 約2.5GB）' }}</button>
         <button v-if="device.busy" class="button secondary" @click="device.cancel()"><Square :size="13" />停止してメモリを解放</button>
       </div>
-      <button class="text-link" :disabled="device.busy" @click="device.clearCache()">ブラウザのモデルキャッシュを削除</button>
+      <div class="generation-secondary-actions">
+        <div class="generation-quality-modes" role="group" aria-label="GPUメモリモード">
+          <span class="generation-quality-label">GPUモード</span>
+          <button type="button" class="generation-quality-mode" :class="{ active: device.qualityMode === 'standard' }" :aria-pressed="device.qualityMode === 'standard'" :disabled="device.busy" title="テキストエンコーダー・UNet・VAEを1つずつGPUに読み込み、使い終わったら解放します。GPUメモリを抑えたいとき向け。" @click="device.setQualityMode('standard')">
+            <strong>標準</strong><small>省メモリ・8GB向け</small>
+          </button>
+          <button type="button" class="generation-quality-mode" :class="{ active: device.qualityMode === 'high' }" :aria-pressed="device.qualityMode === 'high'" :disabled="device.busy" title="全モデルをGPUに保持します。読み直しが減って安定しますが、GPUメモリを多く使います。" @click="device.setQualityMode('high')">
+            <strong>高品質</strong><small>全モデル保持・12GB以上推奨</small>
+          </button>
+        </div>
+        <label class="generation-cutout generation-preset-shape"><input v-model="usePresetShape" type="checkbox" :disabled="generatingLocal" />プリセットの服型を下書きにする</label>
+        <button class="text-link" :disabled="device.busy" @click="device.releaseMemory()">GPUメモリを解放</button>
+        <button class="text-link" :disabled="device.busy" @click="device.clearCache()">ブラウザのモデルキャッシュを削除</button>
+      </div>
     </div>
-    <p class="generation-footnote">モデルはHugging Faceから取得し、次回用にキャッシュします。生成処理と画像保存は端末内で行います。GPU・メモリの空き容量が必要です（メモリ8GB以上を推奨）。生成画像の配色は生成時に確定します。<a href="https://huggingface.co/stabilityai/sd-turbo" target="_blank" rel="noopener noreferrer">モデルの詳細・ライセンス<ArrowUpRight :size="10" /></a></p>
+    <p class="generation-footnote">モデルはHugging Faceから取得し、次回用にキャッシュします。生成処理と画像保存は端末内で行います。標準モードではテキストエンコーダー・UNet・VAEを1つずつGPUに読み込み、生成後に解放するためGPUメモリを抑えられます。高品質モード（既定）は全モデルをGPUに保持し、GPUメモリを多く使います（12GB以上を推奨）。生成画像の配色は生成時に確定します。<a href="https://huggingface.co/stabilityai/sd-turbo" target="_blank" rel="noopener noreferrer">モデルの詳細・ライセンス<ArrowUpRight :size="10" /></a></p>
   </dialog>
   <dialog ref="basePickerDialog" class="base-picker-dialog" aria-labelledby="base-picker-title" @close="basePickerOpen = false; pickerTargetSlot = null" @click="closeBasePickerOnBackdrop">
     <div class="dialog-heading">
@@ -231,19 +259,22 @@
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { X, Cpu, Sparkles, Download, Plus, Check, Shuffle, Square, LoaderCircle, ArrowUpRight, LayoutGrid, Search, Layers, UserX, Wand2 } from "lucide-vue-next";
 import PromptSuggestionGuide from "~/components/PromptSuggestionGuide.vue";
+import PromptRecipePicker from "~/components/PromptRecipePicker.vue";
 import { useWardrobe } from "~/composables/useWardrobe";
 import { usePromptTranslation } from "~/composables/usePromptTranslation";
 import { useDeviceGeneration, type BatchPartInput, type BatchPartResult } from "~/composables/useDeviceGeneration";
 import {
-  ART_STYLE_PRESETS,
   appendPromptToken,
-  artStyleHint,
   composeClothingPrompt,
+  garmentOnlyText,
   limitPromptTokens,
   mergePromptTokens,
   translateCoordinatePrompt,
 } from "~/utils/generationPrompt";
 import { translateJaToEnPrompt } from "~/utils/jaEnPrompt";
+import { garmentReference } from "~/utils/garmentReference";
+import { catalogArtworkSize } from "~/utils/catalogArtwork";
+import { DEFAULT_TEXT_STEPS, MAX_TEXT_STEPS } from "~/utils/diffusion";
 import type { Category, Garment } from "~/types/wardrobe";
 
 type GenerationMode = "single" | "batch";
@@ -251,6 +282,8 @@ interface BatchSlotConfig {
   category: Category;
   enabled: boolean;
   baseId: string;
+  /** Optional English prompt overridden per body part. Empty = shared theme. */
+  prompt?: string;
 }
 
 const BATCH_CATEGORY_ORDER: Category[] = ["outer", "tops", "bottoms", "socks", "shoes", "head", "bag", "jewelry", "inner"];
@@ -297,22 +330,24 @@ const lastAutoDescription = ref("");
 const lastSyncedTitle = ref("");
 const descriptionOllamaUnknown = ref<string[]>([]);
 const themeOllamaUnknown = ref<string[]>([]);
-const artStylePreset = ref("auto");
 const batchUsePalette = ref(true);
 const batchSlots = ref<BatchSlotConfig[]>([]);
 const batchRunSlots = ref<Array<{ category: Category; title: string }>>([]);
 const regeneratingIndex = ref<number | null>(null);
 const seed = ref(1);
+const qualitySteps = ref(DEFAULT_TEXT_STEPS);
+const stepOptions = Array.from({ length: MAX_TEXT_STEPS }, (_, index) => index + 1);
 const cutout = ref(true);
+const usePresetShape = ref(true);
+const preparingPreset = ref(false);
 const adding = ref(false), added = ref(false), addError = ref("");
 const run = computed(() => device.context);
 const generatingGarment = computed(() => device.busy && device.phase === "generate");
 const generatingBatch = computed(() => device.busy && device.phase === "batch");
-const generatingLocal = computed(() => generatingGarment.value || generatingBatch.value);
+const generatingLocal = computed(() => generatingGarment.value || generatingBatch.value || preparingPreset.value);
 const baseOptions = computed(() => wardrobe.catalog.items.filter((i) => i.category === wardrobe.activeCategory && !i.source));
 const base = computed(() => wardrobe.catalog.items.find((i) => i.id === baseId.value));
 const selectedCategoryName = computed(() => categoryLabel(base.value?.category) || wardrobe.activeDefinition?.name || "");
-const presetHint = computed(() => artStyleHint(artStylePreset.value, `${batchOutfitName.value} ${batchTheme.value} ${name.value} ${description.value}`));
 const ollamaReady = computed(() => wardrobe.integrations?.ollama.ready === true);
 
 function categoryLabel(category: Category | undefined): string {
@@ -337,13 +372,21 @@ const pickerItems = computed(() => {
 });
 
 const batchSlotViews = computed(() =>
-  batchSlots.value.map((slot) => ({
-    raw: slot,
-    category: slot.category,
-    enabled: slot.enabled,
-    categoryName: categoryLabel(slot.category),
-    baseItem: wardrobe.catalog.items.find((i) => i.id === slot.baseId),
-  })),
+  batchSlots.value.map((slot) => {
+    const baseItem = wardrobe.catalog.items.find((i) => i.id === slot.baseId);
+    return {
+      raw: slot,
+      category: slot.category,
+      enabled: slot.enabled,
+      categoryName: categoryLabel(slot.category),
+      baseItem,
+      autoPrompt: baseItem
+        ? [baseItem.name_en, baseItem.material_en, garmentOnlyText(batchTheme.value)]
+            .filter(Boolean)
+            .join(", ")
+        : "",
+    };
+  }),
 );
 
 const enabledBatchSlots = computed(() => batchSlotViews.value.filter((s) => s.enabled && s.baseItem));
@@ -472,7 +515,7 @@ function autoDescriptionFor(item: Garment, title: string, translatedOverride?: s
 function autoThemeForName(title: string, translatedOverride?: string) {
   const styleName = wardrobe.catalog.styles.find((s) => s.id === wardrobe.style)?.en || "girly";
   const translated = translatedOverride ?? translateCoordinatePrompt(title);
-  const styleToken = `${styleName.toLowerCase()} coordinate`;
+  const styleToken = `${styleName.toLowerCase()} clothing`;
   if (translated && translated.toLowerCase().includes(styleName.toLowerCase())) {
     return limitPromptTokens(translated, 160);
   }
@@ -628,7 +671,7 @@ function ensureBatchInitialized(forceReset = false) {
     const enabled = hasMainSelections
       ? DEFAULT_COORDINATE_CATEGORIES.includes(category) && !!wardrobe.selections[category]
       : (["tops", "bottoms", "shoes"] as Category[]).includes(category);
-    slots.push({ category, enabled, baseId: preferred.id });
+    slots.push({ category, enabled, baseId: preferred.id, prompt: "" });
   }
   batchSlots.value = slots;
 }
@@ -713,6 +756,7 @@ watch(() => props.open, async (open) => {
 }, { immediate: true });
 
 onBeforeUnmount(() => {
+  device.dialogOpen = false;
   cancelDescriptionTranslation();
   cancelThemeTranslation();
 });
@@ -727,7 +771,7 @@ function buildPromptForPart(item: Garment, descText: string, includePaletteColor
       description: descText,
       name: outfitName,
       paletteColor: colorName,
-      artStyle: artStylePreset.value,
+      category: item.category,
     }),
     colors: includePaletteColor && wardrobe.palette.length ? [...wardrobe.palette] : [...item.colors],
   };
@@ -738,57 +782,84 @@ function formatBatchItemName(baseName: string): string {
   return outfitTitle ? `${outfitTitle}・${baseName}` : `オリジナル${baseName}`;
 }
 
-function batchPartInputForSlot(slot: BatchSlotConfig, slotSeed: number): BatchPartInput | null {
+async function batchPartInputForSlot(slot: BatchSlotConfig, slotSeed: number): Promise<BatchPartInput | null> {
   const baseItem = wardrobe.catalog.items.find((i) => i.id === slot.baseId && !i.source)
     || wardrobe.catalog.items.find((i) => i.category === slot.category && !i.source);
   if (!baseItem) return null;
-  const theme = batchTheme.value.trim();
-  const partDesc = [theme, baseItem.name_en, baseItem.material_en].filter(Boolean).join(", ");
+  const theme = garmentOnlyText(
+    slot.prompt?.trim() || batchTheme.value.trim(),
+  );
+  // Each slot gets its own garment noun/material. A per-slot prompt keeps a
+  // hoodie style from leaking into shoes or a skirt.
+  const partDesc = [baseItem.name_en, baseItem.material_en, theme].filter(Boolean).join(", ");
   const { prompt, colors } = buildPromptForPart(baseItem, partDesc, batchUsePalette.value, batchOutfitName.value);
+  const reference = usePresetShape.value
+    ? await garmentReference(wardrobe.previewImage(baseItem), catalogArtworkSize(baseItem))
+    : undefined;
   return {
     base: { ...baseItem, name_en: partDesc },
     name: formatBatchItemName(baseItem.name),
     prompt,
     seed: slotSeed,
     cutout: cutout.value,
+    steps: qualitySteps.value,
     colors,
+    reference,
   };
 }
 
-function generate() {
+async function generate() {
   if (!base.value || generatingLocal.value) return;
   randomizeInvalidSeed(); added.value = false; addError.value = "";
-  const { prompt, colors } = buildPromptForPart(base.value, description.value, true, name.value);
-  device.generate(prompt, seed.value, cutout.value, { base: { ...base.value, name_en: description.value.trim() }, prompt, name: name.value || base.value.name, colors });
+  preparingPreset.value = true;
+  try {
+    const { prompt, colors } = buildPromptForPart(base.value, description.value, true, name.value);
+    const reference = usePresetShape.value
+      ? await garmentReference(wardrobe.previewImage(base.value), catalogArtworkSize(base.value))
+      : undefined;
+    device.generate(prompt, seed.value, cutout.value, { base: { ...base.value, name_en: description.value.trim() }, prompt, name: name.value || base.value.name, colors }, qualitySteps.value, reference);
+  } finally {
+    preparingPreset.value = false;
+  }
 }
 
-function generateBatch() {
+async function generateBatch() {
   if (!enabledBatchSlots.value.length || generatingLocal.value) return;
   randomizeInvalidSeed();
   addError.value = "";
   regeneratingIndex.value = null;
   const baseSeed = Math.max(1, Math.min(4294967295, Math.floor(seed.value || 1)));
   const parts: BatchPartInput[] = [];
-  for (const [idx, slot] of enabledBatchSlots.value.entries()) {
-    const slotSeed = ((baseSeed - 1 + idx) % 4294967295) + 1;
-    const part = batchPartInputForSlot(slot.raw, slotSeed);
-    if (part) parts.push(part);
+  preparingPreset.value = true;
+  try {
+    for (const [idx, slot] of enabledBatchSlots.value.entries()) {
+      const slotSeed = ((baseSeed - 1 + idx) % 4294967295) + 1;
+      const part = await batchPartInputForSlot(slot.raw, slotSeed);
+      if (part) parts.push(part);
+    }
+  } finally {
+    preparingPreset.value = false;
   }
   if (!parts.length) return;
   batchRunSlots.value = parts.map((p) => ({ category: p.base.category, title: p.name }));
   device.generateBatch(parts);
 }
 
-function regenerateBatchItemAt(index: number) {
+async function regenerateBatchItemAt(index: number) {
   const result = device.batchResults[index];
   if (!result || device.busy) return;
   addError.value = "";
   const category = result.base.category;
   const slot = batchSlots.value.find((s) => s.category === category);
-  const part = batchPartInputForSlot({ category, enabled: true, baseId: slot?.baseId || result.base.baseId || result.base.id }, nextUint32Seed());
-  if (!part) return;
-  regeneratingIndex.value = index;
-  device.regenerateBatchItem(index, part);
+  preparingPreset.value = true;
+  try {
+    const part = await batchPartInputForSlot({ category, enabled: true, baseId: slot?.baseId || result.base.baseId || result.base.id, prompt: slot?.prompt }, nextUint32Seed());
+    if (!part) return;
+    regeneratingIndex.value = index;
+    device.regenerateBatchItem(index, part);
+  } finally {
+    preparingPreset.value = false;
+  }
 }
 
 function randomizeInvalidSeed() { if (!Number.isInteger(seed.value) || seed.value < 1 || seed.value > 4294967295) randomSeed(); }

@@ -17,6 +17,7 @@
       maxlength="100"
     />
     <p v-if="titleEnglish" class="outfit-name-en" :title="titleEnglish"><span>EN</span>{{ titleEnglish }}</p>
+    <OutfitPresetStrip v-if="!inspector" />
     <div class="outfit-list">
       <div
         v-for="category in wardrobe.catalog.categories"
@@ -202,6 +203,7 @@ import { translateCoordinatePrompt } from "~/utils/generationPrompt";
 import { studioPoses } from "~/data/studioPoses";
 import PosePicker from "~/components/PosePicker.vue";
 import GarmentColorEditor from "~/components/GarmentColorEditor.vue";
+import OutfitPresetStrip from "~/components/OutfitPresetStrip.vue";
 const wardrobe = useWardrobe();
 const avatar = useAvatar();
 const titleEnglish = computed(() => translateCoordinatePrompt(wardrobe.title));

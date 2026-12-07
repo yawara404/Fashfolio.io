@@ -214,7 +214,7 @@ function closeOnBackdrop(event: MouseEvent) {
 .studio-nav > a.active {
   background: var(--paper);
   color: var(--accent);
-  box-shadow: 0 1px 4px #20242e12;
+  box-shadow: var(--shadow-sm);
 }
 .studio-header-actions {
   display: flex;
@@ -271,10 +271,10 @@ function closeOnBackdrop(event: MouseEvent) {
   width: 360px;
   max-width: calc(100% - 24px);
   padding: 17px;
-  box-shadow: 0 16px 48px #0005;
+  box-shadow: var(--shadow-xl);
 }
 .studio-mobile-menu::backdrop {
-  background: #080a10a8;
+  background: var(--overlay);
 }
 .mobile-menu-heading {
   display: flex;

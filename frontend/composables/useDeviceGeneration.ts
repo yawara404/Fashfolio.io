@@ -1,8 +1,11 @@
-import { ref } from "vue";
+import { computed, onScopeDispose, ref, watch } from "vue";
 import { defineStore } from "pinia";
 import type { Garment } from "~/types/wardrobe";
+import { DEFAULT_TEXT_STEPS } from "~/utils/diffusion";
 import { clearModelFiles, MODEL_CACHE_NAME } from "~/utils/modelCache";
 import { hasCachedDiffusionModel } from "~/utils/diffusionModelFiles";
+
+export type GenerationQualityMode = "standard" | "high";
 
 export interface BatchPartInput {
   base: Garment;
@@ -10,7 +13,10 @@ export interface BatchPartInput {
   prompt: string;
   seed: number;
   cutout: boolean;
+  steps?: number;
   colors: string[];
+  /** Preset shape rendered as a white-background img2img draft. */
+  reference?: Blob;
 }
 
 export interface BatchPartResult {
@@ -27,12 +33,16 @@ export interface BatchPartResult {
 }
 
 class RecoverableGenerationError extends Error {}
+const IDLE_RELEASE_MS = 15_000;
 
 export const useDeviceGeneration = defineStore("device-generation", () => {
   const supported = ref<boolean | null>(null);
   const ready = ref(false);
   const modelCached = ref(false);
   const checkingCache = ref(false);
+  const lowMemory = ref(false);
+  /** "standard" keeps one model on the GPU at a time; "high" keeps all. */
+  const qualityMode = computed<GenerationQualityMode>(() => lowMemory.value ? "standard" : "high");
   const busy = ref(false);
   const dialogOpen = ref(false);
   const phase = ref<"idle" | "prepare" | "generate" | "batch" | "tryon">("idle");
@@ -51,6 +61,21 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
   let batchToken = 0;
   let cacheCheck: Promise<boolean> | null = null;
   let cacheCheckToken = 0;
+  const LOW_MEMORY_STORAGE = "fashfolio-diffusion-low-memory";
+  const QUALITY_MODE_STORAGE = "fashfolio-diffusion-quality-mode";
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  function clearReleaseTimer() {
+    if (releaseTimer) clearTimeout(releaseTimer);
+    releaseTimer = undefined;
+  }
+  function stopWorker() {
+    clearReleaseTimer();
+    if (!worker) return;
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.terminate();
+    worker = null;
+  }
   let pendingGenerate: { resolve: (result: { image: Blob; seed: number; duration: number }) => void; reject: (error: Error) => void } | null = null;
   let pendingTryOn: { resolve: (image: Blob) => void; reject: (error: Error) => void } | null = null;
   async function detect() {
@@ -60,18 +85,27 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
       supported.value = !!adapter?.features.has("shader-f16") && "OffscreenCanvas" in window;
     } catch { supported.value = false; }
   }
-  const MODEL_READY_STORAGE_KEY = "fashfolio-diffusion-model-ready";
+  const MODEL_READY_STORAGE = "fashfolio-diffusion-model-ready";
   async function initialize() {
+    try {
+      const storedMode = localStorage.getItem(QUALITY_MODE_STORAGE);
+      if (storedMode === "standard" || storedMode === "high") {
+        lowMemory.value = storedMode === "standard";
+      } else {
+        // New users default to the current high-quality path. Legacy
+        // low-memory preferences are still honored.
+        const legacy = localStorage.getItem(LOW_MEMORY_STORAGE);
+        lowMemory.value = legacy === "1";
+      }
+    } catch { /* Default is high-quality mode. */ }
     await detect();
     const cached = await hasCachedDiffusionModel().catch(() => false);
+    modelCached.value = cached;
     if (cached) {
-      modelCached.value = true;
       ready.value = true;
-      try { localStorage.setItem(MODEL_READY_STORAGE_KEY, "1"); } catch {}
+      try { localStorage.setItem(MODEL_READY_STORAGE, "1"); } catch {}
     } else {
-      try {
-        if (localStorage.getItem(MODEL_READY_STORAGE_KEY) === "1") modelCached.value = true;
-      } catch {}
+      try { localStorage.removeItem(MODEL_READY_STORAGE); } catch {}
     }
   }
   function checkCache(): Promise<boolean> {
@@ -87,7 +121,12 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
       .then((cached) => {
         if (token !== cacheCheckToken) return false;
         modelCached.value = cached;
-        if (cached) ready.value = true;
+        if (cached) {
+          ready.value = true;
+          try { localStorage.setItem(MODEL_READY_STORAGE, "1"); } catch {}
+        } else {
+          try { localStorage.removeItem(MODEL_READY_STORAGE); } catch {}
+        }
         checkingCache.value = false;
         cacheCheck = null;
         return cached;
@@ -105,6 +144,30 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
     batchResults.value = [];
     batchProgress.value = null;
   }
+  function releaseMemory() {
+    if (busy.value) return;
+    const hadWorker = worker !== null;
+    stopWorker();
+    message.value = hadWorker ? "GPUメモリを解放しました" : "GPUメモリは解放されています";
+    progress.value = null;
+  }
+  function setLowMemory(value: boolean) {
+    if (busy.value || lowMemory.value === value) return;
+    lowMemory.value = value;
+    const mode: GenerationQualityMode = value ? "standard" : "high";
+    try {
+      localStorage.setItem(LOW_MEMORY_STORAGE, value ? "1" : "0");
+      localStorage.setItem(QUALITY_MODE_STORAGE, mode);
+    } catch { /* Optional. */ }
+    if (value) stopWorker();
+    message.value = value
+      ? "標準モード（GPUメモリを抑える）にしました"
+      : "高品質モード（全モデルをGPUに保持）にしました";
+    progress.value = null;
+  }
+  function setQualityMode(mode: GenerationQualityMode) {
+    setLowMemory(mode === "standard");
+  }
   function getWorker() {
     if (worker) return worker;
     worker = new Worker(new URL("../workers/diffusion.worker.ts", import.meta.url), { type: "module" });
@@ -115,8 +178,13 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
       }
       if (data.type === "warning") warning.value = data.message;
       if (data.type === "ready") {
+        const isCached = data.cached !== false;
         ready.value = true;
-        modelCached.value = true;
+        modelCached.value = isCached;
+        try {
+          if (isCached) localStorage.setItem(MODEL_READY_STORAGE, "1");
+          else localStorage.removeItem(MODEL_READY_STORAGE);
+        } catch {}
         if (phase.value === "prepare") {
           busy.value = false; phase.value = "idle"; message.value = "この端末で生成できます"; progress.value = null;
         }
@@ -157,7 +225,7 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
         pendingTryOn?.reject(err); pendingTryOn = null;
         error.value = data.message; busy.value = false; phase.value = "idle"; progress.value = null; batchProgress.value = null;
         // Release partially initialized GPU sessions after failures as well.
-        worker?.terminate(); worker = null; ready.value = false;
+        stopWorker(); ready.value = false;
       }
     };
     worker.onerror = () => {
@@ -165,29 +233,29 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
       pendingGenerate?.reject(err); pendingGenerate = null;
       pendingTryOn?.reject(err); pendingTryOn = null;
       error.value = "生成処理を起動できませんでした。ページを再読み込みしてお試しください。";
-      worker?.terminate(); worker = null; busy.value = false; ready.value = false; phase.value = "idle"; batchProgress.value = null;
+      stopWorker(); busy.value = false; ready.value = false; phase.value = "idle"; batchProgress.value = null;
     };
     return worker;
   }
   function prepare() {
     if (busy.value || supported.value !== true) return;
     error.value = ""; warning.value = ""; busy.value = true; phase.value = "prepare"; message.value = "モデルを準備中";
-    try { getWorker().postMessage({ type: "prepare" }); }
+    try { getWorker().postMessage({ type: "prepare", lowMemory: lowMemory.value }); }
     catch { cancel(); error.value = "生成処理を起動できませんでした。ページを再読み込みしてください。"; }
   }
-  function generate(prompt: string, seed: number, cutout: boolean, metadata: NonNullable<typeof context.value>) {
-    if (supported.value === false || (busy.value && (phase.value === "generate" || phase.value === "batch"))) return;
+  function generate(prompt: string, seed: number, cutout: boolean, metadata: NonNullable<typeof context.value>, steps = DEFAULT_TEXT_STEPS, reference?: Blob) {
+    if (supported.value === false || (busy.value && phase.value !== "prepare")) return;
     clearResult(); error.value = ""; busy.value = true; phase.value = "generate";
     context.value = metadata;
     message.value = ready.value ? "生成を開始しています" : "モデルを準備中";
-    try { getWorker().postMessage({ type: "generate", prompt, seed, cutout }); }
+    try { getWorker().postMessage({ type: "generate", prompt, seed, cutout, steps, reference, lowMemory: lowMemory.value }); }
     catch { cancel(); error.value = "生成処理を開始できませんでした。モデル準備から再試行してください。"; }
   }
-  function runWorkerGenerate(prompt: string, seed: number, cutout: boolean) {
+  function runWorkerGenerate(prompt: string, seed: number, cutout: boolean, steps = DEFAULT_TEXT_STEPS, reference?: Blob) {
     return new Promise<{ image: Blob; seed: number; duration: number }>((resolve, reject) => {
       pendingGenerate = { resolve, reject };
       try {
-        getWorker().postMessage({ type: "generate", prompt, seed, cutout });
+        getWorker().postMessage({ type: "generate", prompt, seed, cutout, steps, reference, lowMemory: lowMemory.value });
       } catch {
         pendingGenerate = null;
         reject(new Error("生成処理を開始できませんでした。"));
@@ -195,7 +263,7 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
     });
   }
   async function generateBatch(parts: BatchPartInput[]) {
-    if (supported.value === false || !parts.length || (busy.value && (phase.value === "generate" || phase.value === "batch"))) return;
+    if (supported.value === false || !parts.length || (busy.value && phase.value !== "prepare")) return;
     const token = ++batchToken;
     clearBatchResults();
     error.value = "";
@@ -210,7 +278,7 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
           ? `${index + 1} / ${parts.length} (${part.base.name}) を生成中`
           : `モデルを準備中（${index + 1} / ${parts.length}）`;
         try {
-          const res = await runWorkerGenerate(part.prompt, part.seed, part.cutout);
+          const res = await runWorkerGenerate(part.prompt, part.seed, part.cutout, part.steps, part.reference);
           if (token !== batchToken) return;
           batchResults.value.push({
             base: part.base,
@@ -266,7 +334,7 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
     batchProgress.value = { current: 1, total: 1, label: part.base.name };
     message.value = `${part.base.name}を再生成中`;
     try {
-      const res = await runWorkerGenerate(part.prompt, part.seed, part.cutout);
+      const res = await runWorkerGenerate(part.prompt, part.seed, part.cutout, part.steps, part.reference);
       if (token !== batchToken) return;
       const previous = batchResults.value[index];
       if (previous?.preview) URL.revokeObjectURL(previous.preview);
@@ -312,7 +380,7 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
     const err = new Error("生成を停止しました。");
     pendingGenerate?.reject(err); pendingGenerate = null;
     pendingTryOn?.reject(err); pendingTryOn = null;
-    worker?.terminate(); worker = null; busy.value = false; ready.value = false;
+    stopWorker(); busy.value = false; ready.value = false;
     phase.value = "idle"; progress.value = null; batchProgress.value = null;
     message.value = "処理を停止しました。取得済みモデルはキャッシュに残ります。";
   }
@@ -321,15 +389,30 @@ export const useDeviceGeneration = defineStore("device-generation", () => {
     busy.value = true; phase.value = "tryon"; error.value = ""; message.value = "参照画像から服を描き直しています";
     return new Promise((resolve, reject) => {
       pendingTryOn = { resolve, reject };
-      try { getWorker().postMessage({ type: "tryon", reference, mask, prompt, seed }); }
+      try { getWorker().postMessage({ type: "tryon", reference, mask, prompt, seed, lowMemory: lowMemory.value }); }
       catch { pendingTryOn = null; busy.value = false; phase.value = "idle"; reject(new Error("生成処理を開始できませんでした。")); }
     });
   }
   async function clearCache() {
     cancel(); clearResult(); clearBatchResults();
-    try { await caches.delete("fashfolio-sd-turbo-v1"); await clearModelFiles(); message.value = "モデルのキャッシュを削除しました"; }
+    cacheCheckToken += 1;
+    cacheCheck = null;
+    checkingCache.value = false;
+    modelCached.value = false;
+    try { localStorage.removeItem(MODEL_READY_STORAGE); } catch {}
+    try { await caches.delete(MODEL_CACHE_NAME); await clearModelFiles(); message.value = "モデルのキャッシュを削除しました"; }
     catch { error.value = "キャッシュを削除できませんでした。ブラウザのサイトデータ設定をご確認ください。"; }
   }
+  watch([dialogOpen, busy], ([open, running]) => {
+    clearReleaseTimer();
+    if (!open && !running && worker) {
+      // ORT can keep its WASM heap and reusable GPU buffers after session release.
+      releaseTimer = setTimeout(() => {
+        if (!dialogOpen.value && !busy.value) stopWorker();
+      }, IDLE_RELEASE_MS);
+    }
+  });
+  onScopeDispose(stopWorker);
   void initialize().catch(() => { /* Local storage / OPFS may be unavailable in this context. */ });
-  return { supported, ready, busy, dialogOpen, phase, message, progress, error, warning, image, preview, resultSeed, duration, context, batchResults, batchProgress, detect, initialize, prepare, generate, generateBatch, regenerateBatchItem, clearBatchResults, renderTryOn, cancel, clearCache, clearResult };
+  return { supported, ready, modelCached, checkingCache, busy, dialogOpen, lowMemory, qualityMode, phase, message, progress, error, warning, image, preview, resultSeed, duration, context, batchResults, batchProgress, detect, initialize, checkCache, prepare, generate, generateBatch, regenerateBatchItem, clearBatchResults, renderTryOn, cancel, clearCache, clearResult, setLowMemory, setQualityMode, releaseMemory };
 });
